@@ -1,16 +1,18 @@
 /**
- * Paints a stage world onto a 2D canvas, in three dimensions: stains and the
- * waves that hug the table first, then the shadow of everything in the air,
- * then the things themselves from the furthest to the nearest the lens.
+ * Paints a stage world onto a 2D canvas, in two passes. First what is solid,
+ * the way a table lit from above shows it: stains, the shadow of everything in
+ * the air, smoke, and the debris from the furthest piece to the nearest the
+ * lens (stage/solid.ts: a chad of card is a slab that shows its edge and its
+ * back as it tumbles, each face shaded against the stage's lamp). Then the
+ * light, added on top of itself so that where it piles up it burns white: a
+ * spark is a streak with a hot head, an impact a bloom with rays and a flare
+ * across it, a shockwave a ring of light, an orb a ball of plasma with hoops
+ * turning round it, a blast a bubble with a bright limb, a strike a column
+ * that leans away from the seat.
  *
- * Everything has volume. Debris is solid (stage/solid.ts): a chad of card is
- * a slab that shows its edge and its back as it tumbles, and each face is
- * shaded against the stage's light. A shockwave is a hoop with a lit crest
- * and a dark inner wall; a burst is a spray of spikes thrown up off the
- * table; smoke billows, lit from above; an orb is a sphere with hoops turning
- * round it, a blast a dome, a strike a column of light that leans away from
- * the seat. The look stays in the poster's idiom — inks under a dark keyline —
- * so a spark reads on the cream sheet and on a dark portrait alike.
+ * Light has no outline. The poster's ink keylines are kept for the prints on
+ * the cards; on the stage an effect is made of glow, the way a game's is, and
+ * it is the scene dimmed under it (FxStage's `spot`) that lets it read.
  */
 import { poster } from '../../../poster';
 import { seeded } from '../geometry';
@@ -105,6 +107,142 @@ function dab(ctx: Ctx, color: string, x: number, y: number, rx: number, ry = rx)
   ctx.drawImage(softDot(color), x - rx, y - ry, rx * 2, ry * 2);
 }
 
+/** Draw `img` centred on (x, y), `rx` × `ry` px to the half. */
+function put(ctx: Ctx, img: HTMLCanvasElement, x: number, y: number, rx: number, ry = rx): void {
+  ctx.drawImage(img, x - rx, y - ry, rx * 2, ry * 2);
+}
+
+/** A point of light in `color`: white at its heart, the colour round it,
+ *  falling away to nothing. Laid over itself it burns out to white. */
+function glow(color: string): HTMLCanvasElement {
+  return sprite(`glow|${color}`, 96, (g, s) => {
+    const h = s / 2;
+    const grad = g.createRadialGradient(h, h, 0, h, h, h);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    grad.addColorStop(0.07, 'rgba(255, 255, 255, 0.96)');
+    grad.addColorStop(0.2, withAlpha(tint(color, 0.5), 0.9));
+    grad.addColorStop(0.42, withAlpha(color, 0.5));
+    grad.addColorStop(0.7, withAlpha(color, 0.13));
+    grad.addColorStop(1, withAlpha(color, 0));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, s, s);
+  });
+}
+
+/** A streak of light flying toward +x: a white head at its right end, its
+ *  tail cooling to the colour and thinning away behind it. */
+function streak(color: string): HTMLCanvasElement {
+  return sprite(`streak|${color}`, 128, (g, s) => {
+    const along = g.createLinearGradient(0, 0, s, 0);
+    along.addColorStop(0, withAlpha(color, 0));
+    along.addColorStop(0.55, withAlpha(color, 0.5));
+    along.addColorStop(0.86, withAlpha(tint(color, 0.55), 0.95));
+    along.addColorStop(0.95, 'rgba(255, 255, 255, 1)');
+    along.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    g.fillStyle = along;
+    g.fillRect(0, 0, s, s);
+    // Soft across its width, and thinner toward the tail.
+    g.globalCompositeOperation = 'destination-in';
+    const across = g.createLinearGradient(0, 0, 0, s);
+    across.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    across.addColorStop(0.36, 'rgba(0, 0, 0, 0.35)');
+    across.addColorStop(0.5, 'rgba(0, 0, 0, 1)');
+    across.addColorStop(0.64, 'rgba(0, 0, 0, 0.35)');
+    across.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = across;
+    g.fillRect(0, 0, s, s);
+    g.beginPath();
+    g.moveTo(0, s * 0.5);
+    g.lineTo(s * 0.8, 0);
+    g.lineTo(s, 0);
+    g.lineTo(s, s);
+    g.lineTo(s * 0.8, s);
+    g.closePath();
+    g.fill();
+  });
+}
+
+/** The rays off an impact: needles of light of uneven length round a centre. */
+function rays(color: string): HTMLCanvasElement {
+  return sprite(`rays|${color}`, 256, (g, s) => {
+    const h = s / 2;
+    const rng = seeded(7919);
+    g.translate(h, h);
+    g.globalCompositeOperation = 'lighter';
+    const N = 18;
+    for (let i = 0; i < N; i++) {
+      const len = h * (0.42 + rng() * 0.58);
+      const wid = h * (0.018 + rng() * 0.04);
+      g.save();
+      g.rotate((i / N) * TAU + (rng() - 0.5) * 0.25);
+      const along = g.createLinearGradient(0, 0, len, 0);
+      along.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      along.addColorStop(0.3, withAlpha(tint(color, 0.4), 0.75));
+      along.addColorStop(1, withAlpha(color, 0));
+      g.fillStyle = along;
+      g.beginPath();
+      g.moveTo(0, -wid);
+      g.lineTo(len, 0);
+      g.lineTo(0, wid);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+  });
+}
+
+/** A ball of plasma: knots of light gathered in a sphere. Two of these turned
+ *  against each other boil. */
+function plasma(color: string): HTMLCanvasElement {
+  return sprite(`plasma|${color}`, 128, (g, s) => {
+    const h = s / 2;
+    const rng = seeded(104729);
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 8; i++) {
+      const a = rng() * TAU;
+      const d = h * rng() * 0.5;
+      const r = h * (0.24 + rng() * 0.3);
+      const x = h + Math.cos(a) * d;
+      const y = h + Math.sin(a) * d;
+      const knot = g.createRadialGradient(x, y, 0, x, y, r);
+      knot.addColorStop(0, withAlpha(tint(color, 0.7), 0.7));
+      knot.addColorStop(0.45, withAlpha(color, 0.4));
+      knot.addColorStop(1, withAlpha(color, 0));
+      g.fillStyle = knot;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // Held in a sphere: it fades out at the limb.
+    g.globalCompositeOperation = 'destination-in';
+    const limb = g.createRadialGradient(h, h, h * 0.5, h, h, h);
+    limb.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    limb.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = limb;
+    g.fillRect(0, 0, s, s);
+  });
+}
+
+/** A bubble of force seen from above its crown: clear through the middle,
+ *  bright at the limb, a window of the lamp high on its shoulder. */
+function bubble(color: string): HTMLCanvasElement {
+  return sprite(`bubble|${color}`, 192, (g, s) => {
+    const h = s / 2;
+    const shell = g.createRadialGradient(h, h, 0, h, h, h);
+    shell.addColorStop(0, withAlpha(color, 0.03));
+    shell.addColorStop(0.55, withAlpha(color, 0.1));
+    shell.addColorStop(0.84, withAlpha(color, 0.4));
+    shell.addColorStop(0.94, withAlpha(tint(color, 0.6), 0.85));
+    shell.addColorStop(0.975, 'rgba(255, 255, 255, 0.7)');
+    shell.addColorStop(1, withAlpha(color, 0));
+    g.fillStyle = shell;
+    g.fillRect(0, 0, s, s);
+    const lamp = g.createRadialGradient(h * 0.66, h * 0.56, 0, h * 0.66, h * 0.56, h * 0.36);
+    lamp.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
+    lamp.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    g.fillStyle = lamp;
+    g.fillRect(0, 0, s, s);
+  });
+}
+
 /** A sphere of `color` under the stage's light: the highlight up and to the
  *  left, the core `hot`, the far limb falling into shade with a little light
  *  bounced back into it off the table. */
@@ -150,37 +288,9 @@ function billow(color: string): HTMLCanvasElement {
     g.fillStyle = lit;
     g.fillRect(0, 0, s, s);
     const shade = g.createRadialGradient(h * 1.42, h * 1.5, 0, h * 1.42, h * 1.5, h * 1.15);
-    shade.addColorStop(0, 'rgba(24, 16, 10, 0.62)');
+    shade.addColorStop(0, 'rgba(24, 16, 10, 0.3)');
     shade.addColorStop(1, 'rgba(24, 16, 10, 0)');
     g.fillStyle = shade;
-    g.fillRect(0, 0, s, s);
-  });
-}
-
-/** A dome's shell, seen from above its crown: thin through the middle and
- *  thick at the limb, the lamp's side of it bright and the far side in shade.
- *  Painted once; a dome on the stage is this, stretched over its outline. */
-function shellDisc(color: string, hot: string): HTMLCanvasElement {
-  return sprite(`shell|${color}|${hot}`, 160, (g, s) => {
-    const h = s / 2;
-    g.beginPath();
-    g.arc(h, h, h, 0, TAU);
-    g.clip();
-    const shell = g.createRadialGradient(h, h, h * 0.16, h, h, h);
-    shell.addColorStop(0, withAlpha(color, 0.08));
-    shell.addColorStop(0.6, withAlpha(color, 0.3));
-    shell.addColorStop(1, withAlpha(color, 0.7));
-    g.fillStyle = shell;
-    g.fillRect(0, 0, s, s);
-    const lit = g.createRadialGradient(h * 0.62, h * 0.54, 0, h * 0.62, h * 0.54, h * 0.8);
-    lit.addColorStop(0, withAlpha(hot, 0.55));
-    lit.addColorStop(1, withAlpha(hot, 0));
-    g.fillStyle = lit;
-    g.fillRect(0, 0, s, s);
-    const dark = g.createRadialGradient(h * 1.42, h * 1.52, 0, h * 1.42, h * 1.52, h * 0.85);
-    dark.addColorStop(0, 'rgba(18, 12, 8, 0.34)');
-    dark.addColorStop(1, 'rgba(18, 12, 8, 0)');
-    g.fillStyle = dark;
     g.fillRect(0, 0, s, s);
   });
 }
@@ -284,19 +394,21 @@ function tracerEnds(e: Tracer): { hx: number; hy: number; tx: number; ty: number
   };
 }
 
+/** A round is light: what it leaves on the table is a faint smear under its
+ *  head, not a bar the length of its streak. */
 function shadowTracer(ctx: Ctx, e: Tracer): void {
   const t = tracerEnds(e);
-  const s0 = shadowOf(t.tx, t.ty, e.z);
   const s1 = shadowOf(t.hx, t.hy, e.z);
-  ctx.globalAlpha = 0.24 * t.a;
+  const s0 = shadowOf(t.hx + (t.tx - t.hx) * 0.3, t.hy + (t.ty - t.hy) * 0.3, e.z);
+  ctx.globalAlpha = 0.1 * t.a;
   ctx.strokeStyle = '#000000';
-  ctx.lineWidth = e.width + 1.5;
+  ctx.lineWidth = e.width;
   ctx.lineCap = 'round';
   line(ctx, s0.x, s0.y, s1.x, s1.y);
 }
 
 // ---------------------------------------------------------------------------
-// Bodies.
+// Solids — drawn first, lit by the lamp.
 // ---------------------------------------------------------------------------
 
 const SOLID_KINDS: Partial<Record<Particle['kind'], SolidKind>> = {
@@ -318,7 +430,7 @@ function drawSolid(ctx: Ctx, cam: Camera, p: Particle, kind: SolidKind, a: numbe
   const glass = kind === 'shard';
   for (const f of seen) {
     poly(ctx, f.pts);
-    ctx.globalAlpha = glass ? a * 0.9 : a;
+    ctx.globalAlpha = glass ? a * 0.86 : a;
     // Ambient plus what the face catches: its tone a little lighter facing
     // the light, well darker turned from it.
     ctx.fillStyle = tint(toneInk(p, f.tone), (0.3 + 0.7 * f.light - 0.72) * 1.05);
@@ -329,7 +441,7 @@ function drawSolid(ctx: Ctx, cam: Camera, p: Particle, kind: SolidKind, a: numbe
       ctx.fill();
     }
   }
-  // The keylines, every face's in one stroke.
+  // A dark edge where the faces meet — a thin one: these are objects, not drawings.
   ctx.beginPath();
   for (const f of seen) {
     ctx.moveTo(f.pts[0], f.pts[1]);
@@ -337,249 +449,512 @@ function drawSolid(ctx: Ctx, cam: Camera, p: Particle, kind: SolidKind, a: numbe
     ctx.closePath();
   }
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 1;
-  ctx.globalAlpha = a * 0.62;
+  ctx.lineWidth = 0.8;
+  ctx.globalAlpha = a * 0.4;
   ctx.strokeStyle = INK;
   ctx.stroke();
 }
 
-function drawParticle(ctx: Ctx, cam: Camera, p: Particle): void {
+/** What a particle has that is solid: smoke, a bead of ink, a piece of debris. */
+function solidParticle(ctx: Ctx, cam: Camera, p: Particle): void {
   const a = fade(p);
   if (a <= 0) return;
-  const pr = project(cam, p.x, p.y, p.z);
-  const s = p.size * pr.k;
   const solid = SOLID_KINDS[p.kind];
   if (solid) {
     drawSolid(ctx, cam, p, solid, a);
     return;
   }
+  const pr = project(cam, p.x, p.y, p.z);
+  const s = p.size * pr.k;
+  if (p.kind === 'puff') {
+    // Three lobes that swell and part as the smoke thins.
+    const u = p.age / p.life;
+    const r = s * (1 + u * 1.7);
+    const img = billow(p.color);
+    ctx.globalAlpha = Math.pow(1 - u, 1.3) * Math.min(1, u / 0.08);
+    for (let i = 0; i < 3; i++) {
+      const ang = p.shape * TAU + i * 2.2 + u * 0.8;
+      const d = r * (0.2 + 0.26 * u) * (i ? 1 : 0.4);
+      const lr = r * (i === 0 ? 0.95 : 0.7 - i * 0.07);
+      // The later lobes sit higher: the cloud stands up off the table.
+      const lift = i * r * 0.22;
+      ctx.drawImage(img, pr.x + Math.cos(ang) * d - lr, pr.y + Math.sin(ang) * d * 0.7 - lift - lr, lr * 2, lr * 2);
+    }
+  } else if (p.kind === 'drop') {
+    ctx.globalAlpha = a;
+    ctx.drawImage(ball(p.color, p.alt), pr.x - s, pr.y - s, s * 2, s * 2);
+  }
+}
+
+/** The dark a big light stands in. Light added onto a cream sheet burns out
+ *  to white at once; with the sheet darkened under it first — the way a bright
+ *  thing darkens what is round it to the eye — it keeps its colour. */
+function underLight(ctx: Ctx, cam: Camera, e: Ent): void {
+  const halo = (color: string, x: number, y: number, rx: number, ry: number, a: number) => {
+    if (a < 0.02) return;
+    ctx.globalAlpha = a;
+    dab(ctx, tint(color, -0.74), x, y, rx, ry);
+  };
+  switch (e.t) {
+    case 'flash': {
+      if (e.lance > 0) return;
+      const u = e.age / e.life;
+      halo(e.color, e.x, e.y, e.r * 3.4, e.r * 2.9, 0.5 * (1 - u));
+      return;
+    }
+    case 'orb': {
+      const s = orbSwell(e);
+      const c = project(cam, e.x, e.y, e.z);
+      halo(e.color, c.x, c.y, e.r * s * c.k * 2.6, e.r * s * c.k * 2.6, 0.55 * Math.min(1, s));
+      return;
+    }
+    case 'dome': {
+      const u = e.age / e.life;
+      const r = e.r0 + (e.r1 - e.r0) * easeOut(u);
+      halo(e.color, e.x, e.y - r * 0.2, r * 1.5, r * 1.4, 0.4 * Math.pow(1 - u, 1.5));
+      return;
+    }
+    case 'pillar': {
+      const u = e.age / e.life;
+      halo(e.color, e.x, e.y, e.r * 3, e.r * 2.5, 0.42 * Math.max(0, 1 - u));
+      return;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Light — drawn second, added onto itself.
+// ---------------------------------------------------------------------------
+
+/** A streak with its head at (x, y), flying along `angle`, `len` long. */
+function streakAt(ctx: Ctx, color: string, x: number, y: number, angle: number, len: number, thick: number, a: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.globalAlpha = a;
+  ctx.drawImage(streak(color), -len * 0.95, -thick / 2, len, thick);
+  ctx.restore();
+}
+
+/** What a particle gives off. */
+function lightParticle(ctx: Ctx, cam: Camera, p: Particle): void {
+  const a = fade(p);
+  if (a <= 0) return;
+  const pr = project(cam, p.x, p.y, p.z);
+  const s = p.size * pr.k;
   switch (p.kind) {
     case 'spark': {
-      // A streak along its own motion, in the air a glow round its head; a
-      // spent spark is a dot of ash.
-      const T = 0.036;
-      const t = p.landed ? pr : project(cam, p.x - p.vx * T, p.y - p.vy * T, Math.max(0, p.z - p.vz * T));
-      let tx = t.x;
-      let ty = t.y;
-      const len = Math.hypot(pr.x - tx, pr.y - ty);
-      if (len < s) { tx = pr.x - s * 0.5; ty = pr.y; }
-      if (!p.landed) {
-        ctx.globalAlpha = a * 0.5;
-        dab(ctx, p.color, pr.x, pr.y, s * 2.6);
+      // A streak along its own motion; a spent spark is a mote going out.
+      if (p.landed) {
+        ctx.globalAlpha = a * 0.55;
+        put(ctx, glow(p.color), pr.x, pr.y, s * 1.5);
+        return;
       }
-      ctx.lineCap = 'round';
-      ctx.globalAlpha = a * 0.5;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = s + 1.6;
-      line(ctx, tx, ty, pr.x, pr.y);
-      ctx.globalAlpha = a;
-      ctx.strokeStyle = p.color;
-      ctx.lineWidth = s;
-      line(ctx, tx, ty, pr.x, pr.y);
-      ctx.strokeStyle = p.alt;
-      ctx.lineWidth = s * 0.45;
-      line(ctx, (tx + pr.x) / 2, (ty + pr.y) / 2, pr.x, pr.y);
+      const T = 0.05;
+      const t = project(cam, p.x - p.vx * T, p.y - p.vy * T, Math.max(0, p.z - p.vz * T));
+      const dx = pr.x - t.x;
+      const dy = pr.y - t.y;
+      streakAt(ctx, p.color, pr.x, pr.y, Math.atan2(dy, dx), Math.max(Math.hypot(dx, dy), s * 2.2) + s * 2, s * 2.8, a);
       return;
     }
     case 'ember': {
-      // A mote of light: its glow, a hot bead, and a cross of rays that
-      // twinkles as it turns.
-      const r = s * (0.75 + 0.25 * Math.sin(p.age * 22 + p.shape * TAU));
+      // A mote of light that twinkles as it drifts.
+      const r = s * (0.8 + 0.3 * Math.sin(p.age * 22 + p.shape * TAU));
+      ctx.globalAlpha = a;
+      put(ctx, glow(p.color), pr.x, pr.y, r * 3.4);
+      return;
+    }
+    case 'shard':
+      ctx.globalAlpha = a * 0.34;
+      put(ctx, glow(p.color), pr.x, pr.y, s * 2);
+      return;
+    case 'cross': case 'star':
       ctx.globalAlpha = a * 0.6;
-      dab(ctx, p.color, pr.x, pr.y, r * 3.6);
-      ctx.globalAlpha = a;
-      ctx.drawImage(ball(p.color, p.alt), pr.x - r, pr.y - r, r * 2, r * 2);
-      const ray = r * (1.9 + 0.7 * Math.sin(p.age * 15 + p.shape * 9));
-      const cos = Math.cos(p.rot);
-      const sin = Math.sin(p.rot);
-      ctx.beginPath();
-      ctx.moveTo(pr.x - cos * ray, pr.y - sin * ray);
-      ctx.lineTo(pr.x + cos * ray, pr.y + sin * ray);
-      ctx.moveTo(pr.x + sin * ray * 0.6, pr.y - cos * ray * 0.6);
-      ctx.lineTo(pr.x - sin * ray * 0.6, pr.y + cos * ray * 0.6);
-      ctx.globalAlpha = a * 0.85;
-      ctx.strokeStyle = p.alt;
-      ctx.lineWidth = Math.max(0.7, r * 0.26);
-      ctx.lineCap = 'round';
-      ctx.stroke();
+      put(ctx, glow(p.color), pr.x, pr.y, s * 2.6);
       return;
-    }
-    case 'puff': {
-      // Three lobes that swell and part as the smoke thins.
-      const u = p.age / p.life;
-      const r = s * (1 + u * 1.7);
-      const img = billow(p.color);
-      ctx.globalAlpha = Math.pow(1 - u, 1.3) * Math.min(1, u / 0.08);
-      for (let i = 0; i < 3; i++) {
-        const ang = p.shape * TAU + i * 2.2 + u * 0.8;
-        const d = r * (0.2 + 0.26 * u) * (i ? 1 : 0.4);
-        const lr = r * (i === 0 ? 0.95 : 0.7 - i * 0.07);
-        // The later lobes sit higher: the cloud stands up off the table.
-        const lift = i * r * 0.22;
-        ctx.drawImage(img, pr.x + Math.cos(ang) * d - lr, pr.y + Math.sin(ang) * d * 0.7 - lift - lr, lr * 2, lr * 2);
-      }
+    case 'casing':
+      // Hot brass: it catches the muzzle's light for the first of its flight.
+      ctx.globalAlpha = a * 0.3 * Math.max(0, 1 - p.age / 0.35);
+      if (ctx.globalAlpha > 0.01) put(ctx, glow(p.color), pr.x, pr.y, s * 2.2);
       return;
-    }
-    case 'drop': {
-      ctx.globalAlpha = a;
-      ctx.drawImage(ball(p.color, p.alt), pr.x - s, pr.y - s, s * 2, s * 2);
-      ctx.strokeStyle = withAlpha(INK, 0.6);
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.arc(pr.x, pr.y, s, 0, TAU);
-      ctx.stroke();
-      return;
-    }
   }
 }
 
-/** The south and north halves of a hoop's wall: the band between the circle
- *  it stands on and its crest. */
-function hoopWall(ctx: Ctx, lo: { x: number; y: number }, rl: number, hi: { x: number; y: number }, rh: number, south: boolean): void {
-  ctx.beginPath();
-  if (south) {
-    ctx.arc(lo.x, lo.y, rl, 0, Math.PI);
-    ctx.arc(hi.x, hi.y, rh, Math.PI, 0, true);
-  } else {
-    ctx.arc(lo.x, lo.y, rl, Math.PI, TAU);
-    ctx.arc(hi.x, hi.y, rh, TAU, Math.PI, true);
-  }
-  ctx.closePath();
-}
-
-/** How high a hoop's wall stands: a few times its line, lower as it spends itself. */
-const hoopHeight = (e: Ring, u: number) => Math.max(5, e.width * 4.4) * (1 - u * 0.55);
-
-/** A shockwave: a hoop standing a little off the table as it widens — its
- *  outer wall toward the seat, its inner wall in shade across the ring, a lit
- *  crest along the top. */
-function drawRing(ctx: Ctx, cam: Camera, e: Ring): void {
+/** A shockwave: a ring of light running out along the table (or lifting off
+ *  it), hot at its front and soft behind. */
+function lightRing(ctx: Ctx, cam: Camera, e: Ring): void {
   const u = e.age / e.life;
-  const r = e.r0 + (e.r1 - e.r0) * easeOut(u);
-  const a = Math.min(1, u / 0.1) * Math.pow(1 - u, 1.4);
+  const a = Math.min(1, u / 0.1) * Math.pow(1 - u, 1.9);
   if (a < 0.02) return;
-  const w = Math.max(0.8, e.width * (1 - u * 0.7));
-  const tall = hoopHeight(e, u);
-  const lo = project(cam, e.x, e.y, e.z);
-  const hi = project(cam, e.x, e.y, e.z + tall);
-  const rl = r * lo.k;
-  const rh = r * hi.k;
-  // The body of the wave: a wide soft band of the colour behind its front.
-  ctx.beginPath();
-  ctx.arc(lo.x, lo.y, rl, 0, TAU);
-  ctx.globalAlpha = a * 0.15;
-  ctx.strokeStyle = e.color;
-  ctx.lineWidth = w * 5 * lo.k;
-  ctx.stroke();
-  if (e.z < 6) {
-    // Its shadow, thrown onto the paper outside it.
-    const sh = shadowOf(e.x, e.y, tall);
-    ctx.beginPath();
-    ctx.arc(sh.x, sh.y, rl, 0.25, Math.PI - 0.25);
-    ctx.globalAlpha = a * 0.2;
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = w * 1.6;
-    ctx.stroke();
-  }
-  hoopWall(ctx, lo, rl, hi, rh, false);
-  ctx.globalAlpha = a * 0.72;
-  ctx.fillStyle = tint(e.color, -0.45);
-  ctx.fill();
-  hoopWall(ctx, lo, rl, hi, rh, true);
-  ctx.globalAlpha = a * 0.88;
-  ctx.fillStyle = tint(e.color, 0.14);
-  ctx.fill();
-  // The crest: keyline, colour, a run of light along the side the lamp is on.
+  const p = project(cam, e.x, e.y, e.z);
+  const r = (e.r0 + (e.r1 - e.r0) * easeOut(u)) * p.k;
+  const w = Math.max(0.8, e.width * (1 - u * 0.5)) * p.k;
   if (e.dashed) ctx.setLineDash([w * 3.2, w * 2.4]);
+  // Mostly glow: a wide soft band of the colour, and only a thread of white
+  // at its front — a wave of light, not a drawn circle.
   ctx.beginPath();
-  ctx.arc(hi.x, hi.y, rh, 0, TAU);
-  ctx.globalAlpha = a * 0.5;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = w * hi.k + 2;
-  ctx.stroke();
-  ctx.globalAlpha = a;
+  ctx.arc(p.x, p.y, r, 0, TAU);
   ctx.strokeStyle = e.color;
-  ctx.lineWidth = w * hi.k;
+  ctx.globalAlpha = a * 0.09;
+  ctx.lineWidth = w * 10;
   ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(hi.x, hi.y, rh, -2.75, -0.7);
-  ctx.globalAlpha = a * 0.8;
-  ctx.strokeStyle = tint(e.color, 0.6);
-  ctx.lineWidth = Math.max(0.8, w * hi.k * 0.45);
-  ctx.lineCap = 'round';
+  ctx.globalAlpha = a * 0.16;
+  ctx.lineWidth = w * 5;
+  ctx.stroke();
+  ctx.strokeStyle = tint(e.color, 0.25);
+  ctx.globalAlpha = a * 0.5;
+  ctx.lineWidth = w * 1.7;
+  ctx.stroke();
+  ctx.strokeStyle = '#ffffff';
+  ctx.globalAlpha = a * 0.4;
+  ctx.lineWidth = Math.max(0.6, w * 0.5);
   ctx.stroke();
   if (e.dashed) ctx.setLineDash([]);
 }
 
-/** The comic-book star at an impact, in the round: spikes thrown out along
- *  the table and up off it at the viewer, each a blade with a lit side and a
- *  shaded one, round a hot ball, over the light it pools on the paper. */
-function drawFlash(ctx: Ctx, cam: Camera, e: Flash): void {
+/** An impact: light pooled on the table, a bloom, rays off it and a flare
+ *  across the lens. A muzzle flash instead throws a tongue of it down the
+ *  line of the shot. */
+function lightFlash(ctx: Ctx, cam: Camera, e: Flash): void {
   const u = e.age / e.life;
   const grow = u < 0.22 ? 0.35 + (u / 0.22) * 0.8 : 1.15 - (u - 0.22) * 0.3;
-  const a = u < 0.45 ? 1 : 1 - (u - 0.45) / 0.55;
+  const a = u < 0.4 ? 1 : 1 - (u - 0.4) / 0.6;
   const c = project(cam, e.x, e.y, e.z);
-  const R = e.r * grow;
-  ctx.globalAlpha = a * 0.7;
-  dab(ctx, e.color, e.x, e.y, R * 2.5, R * 2.1);
-  const n = e.spikes;
-  const lanced = e.lance > 0;
-  const blades: { x: number; y: number; k: number; near: number }[] = [];
-  for (let i = 0; i < n; i++) {
-    // A muzzle flash fans forward along the shot; an impact bursts all round.
-    const first = lanced && i === 0;
-    const az = lanced && i > 0 ? e.rot + ((i - 1) / Math.max(1, n - 2) - 0.5) * 2.3 : e.rot + (i / n) * TAU;
-    const elev = first ? 0.1 : i % 2 ? 1.02 : 0.38;
-    const len = R * (first ? 1 + e.lance : lanced ? 0.72 : i % 2 ? 0.86 : 1.06);
-    const tx = e.x + Math.cos(az) * Math.cos(elev) * len;
-    const ty = e.y + Math.sin(az) * Math.cos(elev) * len;
-    const tz = e.z + Math.sin(elev) * len;
-    const t = project(cam, tx, ty, tz);
-    blades.push({ x: t.x, y: t.y, k: t.k, near: ty * 0.59 + tz * 0.81 });
+  const R = e.r * grow * c.k;
+  const light = glow(e.color);
+  ctx.globalAlpha = a * 0.5;
+  put(ctx, light, e.x, e.y, R * 3.4, R * 2.8);
+  if (e.lance > 0) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(e.rot);
+    ctx.globalAlpha = a;
+    ctx.drawImage(light, -R * 0.7, -R * 0.8, R * (2.4 + e.lance * 1.7), R * 1.6);
+    ctx.globalAlpha = a * 0.8;
+    ctx.drawImage(light, -R * 0.3, -R * 1.9, R * 0.9, R * 3.8);
+    ctx.restore();
+  } else {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(e.rot);
+    ctx.globalAlpha = a;
+    ctx.drawImage(rays(e.color), -R * 2.5, -R * 2.5, R * 5, R * 5);
+    ctx.restore();
+    // The flare: a line of light across the lens.
+    ctx.globalAlpha = a * 0.7;
+    put(ctx, light, c.x, c.y, R * 5.2, R * 0.34);
   }
-  blades.sort((p, q) => p.near - q.near);
-  ctx.lineJoin = 'round';
-  const edges: number[] = [];
-  for (const t of blades) {
-    const ax = t.x - c.x;
-    const ay = t.y - c.y;
-    const L = Math.hypot(ax, ay) || 1;
-    const w = R * 0.27 * c.k;
-    const px = (-ay / L) * w;
-    const py = (ax / L) * w;
-    // The side of the blade turned up the screen and to the left is the lit one.
-    const litFirst = px * -0.56 + py * -0.83 > 0;
-    for (const side of [1, -1]) {
-      ctx.beginPath();
-      ctx.moveTo(c.x, c.y);
-      ctx.lineTo(c.x + px * side, c.y + py * side);
-      ctx.lineTo(t.x, t.y);
-      ctx.closePath();
-      ctx.globalAlpha = a;
-      ctx.fillStyle = (side === 1) === litFirst ? e.alt : tint(e.color, -0.08);
-      ctx.fill();
-    }
-    edges.push(c.x + px, c.y + py, t.x, t.y, c.x - px, c.y - py);
-  }
-  ctx.beginPath();
-  for (let i = 0; i < edges.length; i += 6) {
-    ctx.moveTo(edges[i], edges[i + 1]);
-    ctx.lineTo(edges[i + 2], edges[i + 3]);
-    ctx.lineTo(edges[i + 4], edges[i + 5]);
-  }
-  ctx.globalAlpha = a * 0.9;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-  const core = R * 0.46 * c.k;
   ctx.globalAlpha = a;
-  ctx.drawImage(ball(e.color, '#ffffff'), c.x - core, c.y - core, core * 2, core * 2);
-  ctx.beginPath();
-  ctx.arc(c.x, c.y, core, 0, TAU);
-  ctx.globalAlpha = a * 0.8;
-  ctx.strokeStyle = INK;
+  put(ctx, light, c.x, c.y, R * 2);
+}
+
+function lightBolt(ctx: Ctx, cam: Camera, b: Bolt): void {
+  const n = b.tail.length / 3;
+  if (n < 1) return;
+  const pts: { x: number; y: number; k: number }[] = [];
+  for (let i = 0; i < n; i++) pts.push(project(cam, b.tail[i * 3], b.tail[i * 3 + 1], b.tail[i * 3 + 2]));
+  ctx.lineCap = 'round';
+  // The comet's tail: a soft sleeve of the colour, the colour, a white core
+  // near the head.
+  for (let pass = 0; pass < 3; pass++) {
+    ctx.strokeStyle = pass === 0 ? b.color : pass === 1 ? tint(b.color, 0.3) : '#ffffff';
+    for (let i = 1; i < n; i++) {
+      const f = i / n;
+      if (pass === 2 && f < 0.5) continue;
+      const w = b.size * pts[i].k * f * 1.5;
+      ctx.globalAlpha = pass === 0 ? f * 0.3 : f * 0.9;
+      ctx.lineWidth = pass === 0 ? w * 2.6 : pass === 1 ? w : w * 0.45;
+      line(ctx, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+    }
+  }
+  if (b.age >= b.dur) return;
+  const head = pts[n - 1];
+  const r = b.size * head.k;
+  const light = glow(b.color);
+  // Its light on the table as it passes over.
+  ctx.globalAlpha = 0.34 / (1 + b.z / 140);
+  put(ctx, light, b.x, b.y, b.size * 5.5, b.size * 4.4);
+  ctx.globalAlpha = 1;
+  put(ctx, light, head.x, head.y, r * 4.2);
+  put(ctx, light, head.x, head.y, r * 1.8);
+}
+
+function lightTracer(ctx: Ctx, cam: Camera, e: Tracer): void {
+  const t = tracerEnds(e);
+  const h = project(cam, t.hx, t.hy, e.z);
+  const tl = project(cam, t.tx, t.ty, e.z);
+  const w = e.width * h.k;
+  const dx = h.x - tl.x;
+  const dy = h.y - tl.y;
+  streakAt(ctx, e.color, h.x, h.y, Math.atan2(dy, dx), Math.hypot(dx, dy) + w * 3, w * 3.4, t.a);
+  ctx.globalAlpha = t.a * 0.9;
+  put(ctx, glow(e.color), h.x, h.y, w * 3);
+}
+
+/** How full an orb is: it swells out past its size, settles, and collapses. */
+function orbSwell(e: Orb): number {
+  const u = e.age / e.life;
+  if (u < 0.2) {
+    const t = u / 0.2;
+    return 1.18 * t * (2 - t);
+  }
+  if (u < 0.34) return 1.18 - 0.18 * ((u - 0.2) / 0.14);
+  if (u < 0.72) return 1 + 0.04 * Math.sin(e.age * 34);
+  const t = (u - 0.72) / 0.28;
+  return Math.max(0, 1 - t * t);
+}
+
+/** A ball of plasma with lights racing round it: each a bright head on a
+ *  tilted hoop, dragging a tail of itself that thins away behind — dimmer
+ *  where the hoop passes the far side of the ball. */
+function lightOrb(ctx: Ctx, cam: Camera, e: Orb): void {
+  const s = orbSwell(e);
+  if (s <= 0.02) return;
+  const c = project(cam, e.x, e.y, e.z);
+  const R = e.r * s * c.k;
+  const view = [cam.cx - e.x, cam.cy - e.y, cam.f - e.z];
+  const a = Math.min(1, s * 1.4);
+  const light = glow(e.color);
+  ctx.globalAlpha = a * 0.6;
+  put(ctx, light, c.x, c.y, R * 2.7);
+  // The ball itself: two sheets of plasma turned against each other.
+  const boil = plasma(e.color);
+  for (const [spin, size] of [[3.1, 1.3], [-4.4, 1.05]]) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(e.age * spin + e.seed * TAU);
+    ctx.globalAlpha = a;
+    ctx.drawImage(boil, -R * size, -R * size, R * size * 2, R * size * 2);
+    ctx.restore();
+  }
+  ctx.globalAlpha = a * 0.75;
+  put(ctx, light, c.x, c.y, R * 0.85);
+  // The comets. A tail is cut into a few runs, each fainter than the last.
+  const RUNS = 7;
+  const STEPS = 3;
+  const TAIL = 2.5;                                   // radians of hoop behind the head
+  const w = Math.max(1.4, R * 0.085);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < e.hoops; i++) {
+    const tilt = 0.5 + ((e.seed * 7 + i * 0.37) % 1) * 0.75;
+    const turn = e.seed * TAU + i * 2.3;
+    const dir = i % 2 ? -1 : 1;
+    const head = e.seed * 9 + i * 2.1 + e.spin * e.age * dir;
+    // The hoop's plane: one axis in the table plane, one tipped up out of it.
+    const ux = Math.cos(turn), uy = Math.sin(turn);
+    const wx = -Math.sin(turn) * Math.cos(tilt), wy = Math.cos(turn) * Math.cos(tilt), wz = Math.sin(tilt);
+    const rad = e.r * s * (1.42 + i * 0.16);
+    const at = (th: number) => {
+      const ox = (Math.cos(th) * ux + Math.sin(th) * wx) * rad;
+      const oy = (Math.cos(th) * uy + Math.sin(th) * wy) * rad;
+      const oz = Math.sin(th) * wz * rad;
+      const p = project(cam, e.x + ox, e.y + oy, Math.max(0, e.z + oz));
+      return { x: p.x, y: p.y, near: ox * view[0] + oy * view[1] + oz * view[2] >= 0 };
+    };
+    for (let run = 0; run < RUNS; run++) {
+      const f = 1 - run / RUNS;                        // 1 at the head, falling along the tail
+      const th0 = head - dir * (run / RUNS) * TAIL;
+      ctx.beginPath();
+      let near = true;
+      for (let k = 0; k <= STEPS; k++) {
+        const p = at(th0 - dir * (k / STEPS) * (TAIL / RUNS));
+        if (k === 0) { ctx.moveTo(p.x, p.y); near = p.near; } else ctx.lineTo(p.x, p.y);
+      }
+      const seen = a * f * f * (near ? 1 : 0.4);
+      ctx.globalAlpha = seen * 0.4;
+      ctx.strokeStyle = e.color;
+      ctx.lineWidth = w * 3.2 * (0.4 + 0.6 * f);
+      ctx.stroke();
+      ctx.globalAlpha = seen;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = w * (0.3 + 0.7 * f);
+      ctx.stroke();
+    }
+    const h = at(head);
+    ctx.globalAlpha = a * (h.near ? 1 : 0.45);
+    put(ctx, light, h.x, h.y, w * 4.2);
+  }
+}
+
+/** A bubble of force on the table. Its level circles stay circles to this
+ *  camera — each one higher, smaller and further up the screen — so the
+ *  dome's outline is the envelope of that stack. */
+function lightDome(ctx: Ctx, cam: Camera, e: Dome): void {
+  const u = e.age / e.life;
+  const r = e.r0 + (e.r1 - e.r0) * easeOut(u);
+  const a = Math.min(1, u / 0.08) * Math.pow(1 - u, 1.5);
+  if (a <= 0.01) return;
+  const LEVELS = 8;
+  const levels: { x: number; y: number; r: number }[] = [];
+  for (let i = 0; i <= LEVELS; i++) {
+    const phi = (Math.PI / 2) * (1 - i / LEVELS);     // from the table up to the crown
+    const p = project(cam, e.x, e.y, r * Math.cos(phi));
+    levels.push({ x: p.x, y: p.y, r: r * Math.sin(phi) * p.k });
+  }
+  const DIRS = 48;
+  const outline: number[] = [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let k = 0; k < DIRS; k++) {
+    const th = (k / DIRS) * TAU;
+    const dx = Math.cos(th), dy = Math.sin(th);
+    let best = levels[0];
+    let reach = -Infinity;
+    for (const l of levels) {
+      const s = l.x * dx + l.y * dy + l.r;
+      if (s > reach) { reach = s; best = l; }
+    }
+    const px = best.x + dx * best.r;
+    const py = best.y + dy * best.r;
+    outline.push(px, py);
+    if (px < x0) x0 = px;
+    if (px > x1) x1 = px;
+    if (py < y0) y0 = py;
+    if (py > y1) y1 = py;
+  }
+  // Its light on the table, then the shell itself, stretched over its outline.
+  ctx.globalAlpha = a * 0.35;
+  put(ctx, glow(e.color), e.x, e.y, r * 1.3, r * 1.05);
+  ctx.globalAlpha = a;
+  ctx.drawImage(bubble(e.color), x0, y0, x1 - x0, y1 - y0);
+  poly(ctx, outline);
+  ctx.lineJoin = 'round';
+  ctx.globalAlpha = a * 0.5;
+  ctx.strokeStyle = e.color;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.globalAlpha = a * 0.7;
+  ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 1.2;
   ctx.stroke();
+}
+
+/** A column of light: shot up off the table, widening as it nears the lens,
+ *  hot down its middle and fading at the top. */
+function lightPillar(ctx: Ctx, cam: Camera, e: Pillar): void {
+  const u = e.age / e.life;
+  const h = e.h * easeOut(u / 0.2);
+  const thin = u < 0.3 ? 1 : Math.max(0, 1 - (u - 0.3) / 0.7);
+  const a = Math.pow(thin, 1.2) * Math.min(1, u / 0.04);
+  if (a <= 0.01 || h < 2) return;
+  const r = e.r * (0.3 + 0.7 * thin);
+  const top = project(cam, e.x, e.y, h);
+  const ax = top.x - e.x;
+  const ay = top.y - e.y;
+  const L = Math.hypot(ax, ay) || 1;
+  const nx = -ay / L;
+  const ny = ax / L;
+  const rt = r * top.k * 1.3;
+  // The light it throws on the table round its foot.
+  ctx.globalAlpha = a * 0.8;
+  put(ctx, glow(e.color), e.x, e.y, r * 2.8, r * 2.2);
+  // The column: the beam, stood on its foot and turned along the axis.
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.rotate(Math.atan2(ax, -ay));
+  ctx.globalAlpha = a;
+  ctx.drawImage(beam(e.color, '#ffffff'), -rt, -L, rt * 2, L);
+  ctx.restore();
+  // Streaks of it climbing: they give the column its direction and speed.
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(1, r * 0.08);
+  for (let i = 0; i < 5; i++) {
+    const lane = ((i * 0.37 + 0.13) % 1) * 2 - 1;                  // −1..1 across the column
+    const t0 = (e.age * (2.2 + (i % 3) * 0.7) + i * 0.23) % 1;
+    const t1 = Math.min(1, t0 + 0.2);
+    const w0 = rt * (BEAM_TAPER + (1 - BEAM_TAPER) * t0) * lane * 0.7;
+    const w1 = rt * (BEAM_TAPER + (1 - BEAM_TAPER) * t1) * lane * 0.7;
+    ctx.globalAlpha = a * 0.7 * (1 - t0);
+    line(ctx, e.x + ax * t0 + nx * w0, e.y + ay * t0 + ny * w0, e.x + ax * t1 + nx * w1, e.y + ay * t1 + ny * w1);
+  }
+}
+
+/** A curtain of light standing on a line of the table: brightest at its
+ *  foot and in its middle, thinning to nothing at its top and at either end. */
+function lightWall(ctx: Ctx, cam: Camera, e: Wall): void {
+  const u = e.age / e.life;
+  const h = e.h * easeOut(u / 0.22);
+  const a = Math.pow(1 - u, 1.3) * Math.min(1, u / 0.05);
+  if (a <= 0.01 || h < 2) return;
+  const SLICES = 9;
+  const foot = (t: number) => ({ x: e.a.x + (e.b.x - e.a.x) * t, y: e.a.y + (e.b.y - e.a.y) * t });
+  const mid = foot(0.5);
+  const top = project(cam, mid.x, mid.y, h);
+  const up = ctx.createLinearGradient(mid.x, mid.y, top.x, top.y);
+  up.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+  up.addColorStop(0.14, withAlpha(tint(e.color, 0.3), 0.6));
+  up.addColorStop(1, withAlpha(e.color, 0));
+  ctx.fillStyle = up;
+  for (let i = 0; i < SLICES; i++) {
+    const t0 = i / SLICES;
+    const t1 = (i + 1) / SLICES + 0.004;
+    const f0 = foot(t0);
+    const f1 = foot(t1);
+    // Taller in the middle than at its ends, like a flame along the cut.
+    const rise = (t: number) => h * (0.35 + 0.65 * Math.sin(Math.PI * t));
+    const p0 = project(cam, f0.x, f0.y, rise(t0));
+    const p1 = project(cam, f1.x, f1.y, rise(t1));
+    ctx.beginPath();
+    ctx.moveTo(f0.x, f0.y);
+    ctx.lineTo(f1.x, f1.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.lineTo(p0.x, p0.y);
+    ctx.closePath();
+    ctx.globalAlpha = a * Math.sin(Math.PI * (t0 + 0.5 / SLICES));
+    ctx.fill();
+  }
+  // Its foot: a line of light along the cut, hot at its heart.
+  const light = glow(e.color);
+  const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+  ctx.save();
+  ctx.translate(mid.x, mid.y);
+  ctx.rotate(Math.atan2(e.b.y - e.a.y, e.b.x - e.a.x));
+  ctx.globalAlpha = a;
+  ctx.drawImage(light, -len * 0.62, -7, len * 1.24, 14);
+  ctx.globalAlpha = a * 0.6;
+  ctx.drawImage(light, -len * 0.5, -20, len, 40);
+  ctx.restore();
+}
+
+function lightLightning(ctx: Ctx, cam: Camera, e: Lightning): void {
+  const u = e.age / e.life;
+  // It stutters: bright, nearly out, bright again, then gone.
+  const flicker = u < 0.12 ? u / 0.12 : u < 0.3 ? 1 - ((u - 0.12) / 0.18) * 0.75 : u < 0.45 ? 0.25 + ((u - 0.3) / 0.15) * 0.75 : 1 - (u - 0.45) / 0.55;
+  const a = Math.max(0, flicker);
+  if (a <= 0.01) return;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const light = glow(e.color);
+  const path = (pts: number[], width: number) => {
+    const scr: { x: number; y: number; k: number }[] = [];
+    let k = 0;
+    for (let i = 0; i < pts.length; i += 3) {
+      const p = project(cam, pts[i], pts[i + 1], pts[i + 2]);
+      scr.push(p);
+      k += p.k;
+    }
+    k /= scr.length;
+    // The glow first, a dab at every other joint, bigger the nearer the lens.
+    ctx.globalAlpha = a * 0.5;
+    for (let i = 0; i < scr.length; i += 2) put(ctx, light, scr[i].x, scr[i].y, width * 5 * scr[i].k);
+    ctx.beginPath();
+    ctx.moveTo(scr[0].x, scr[0].y);
+    for (let i = 1; i < scr.length; i++) ctx.lineTo(scr[i].x, scr[i].y);
+    ctx.globalAlpha = a * 0.3;
+    ctx.strokeStyle = e.color;
+    ctx.lineWidth = width * 3.6 * k;
+    ctx.stroke();
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = tint(e.color, 0.35);
+    ctx.lineWidth = width * k;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = width * 0.42 * k;
+    ctx.stroke();
+  };
+  path(e.pts, e.width);
+  for (const b of e.branches) path(b, e.width * 0.5);
 }
 
 function drawDecal(ctx: Ctx, e: Decal): void {
@@ -610,393 +985,14 @@ function drawDecal(ctx: Ctx, e: Decal): void {
   ctx.fill();
 }
 
-function drawBolt(ctx: Ctx, cam: Camera, b: Bolt): void {
-  const n = b.tail.length / 3;
-  if (n < 1) return;
-  const pts: { x: number; y: number; k: number }[] = [];
-  for (let i = 0; i < n; i++) pts.push(project(cam, b.tail[i * 3], b.tail[i * 3 + 1], b.tail[i * 3 + 2]));
-  ctx.lineCap = 'round';
-  // The comet tail: an ink keyline, the colour, a hot core near the head.
-  for (let pass = 0; pass < 3; pass++) {
-    for (let i = 1; i < n; i++) {
-      const f = i / n;
-      if (pass === 2 && f < 0.6) continue;
-      const w = b.size * pts[i].k * f * 1.5;
-      ctx.globalAlpha = pass === 0 ? f * 0.38 : f * 0.92;
-      ctx.strokeStyle = pass === 0 ? INK : pass === 1 ? b.color : b.alt;
-      ctx.lineWidth = pass === 0 ? w + 2.6 : pass === 1 ? w : w * 0.4;
-      line(ctx, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
-    }
-  }
-  if (b.age >= b.dur) return;
-  // The head: a lit ball in its own glow.
-  const head = pts[n - 1];
-  const r = b.size * head.k * 1.3;
-  // Its light on the table as it passes over.
-  ctx.globalAlpha = 0.3 / (1 + b.z / 120);
-  dab(ctx, b.color, b.x, b.y, b.size * 4.5, b.size * 3.6);
-  ctx.globalAlpha = 0.8;
-  dab(ctx, b.color, head.x, head.y, r * 3.2);
-  ctx.globalAlpha = 1;
-  ctx.drawImage(ball(b.color, b.alt), head.x - r, head.y - r, r * 2, r * 2);
-  ctx.beginPath();
-  ctx.arc(head.x, head.y, r, 0, TAU);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.3;
-  ctx.stroke();
-}
-
-function drawTracer(ctx: Ctx, cam: Camera, e: Tracer): void {
-  const t = tracerEnds(e);
-  const h = project(cam, t.hx, t.hy, e.z);
-  const tl = project(cam, t.tx, t.ty, e.z);
-  const w = e.width * h.k;
-  ctx.lineCap = 'round';
-  ctx.globalAlpha = t.a * 0.42;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = w + 2;
-  line(ctx, tl.x, tl.y, h.x, h.y);
-  ctx.globalAlpha = t.a;
-  ctx.strokeStyle = e.color;
-  ctx.lineWidth = w;
-  line(ctx, tl.x, tl.y, h.x, h.y);
-  ctx.strokeStyle = e.alt;
-  ctx.lineWidth = w * 0.42;
-  line(ctx, tl.x + (h.x - tl.x) * 0.45, tl.y + (h.y - tl.y) * 0.45, h.x, h.y);
-  // The round itself, at the head of its streak.
-  ctx.globalAlpha = t.a * 0.8;
-  dab(ctx, e.color, h.x, h.y, w * 2.8);
-  ctx.globalAlpha = t.a;
-  ctx.drawImage(ball(e.alt, '#ffffff'), h.x - w * 0.75, h.y - w * 0.75, w * 1.5, w * 1.5);
-}
-
-/** How full an orb is: it swells out past its size, settles, and collapses. */
-function orbSwell(e: Orb): number {
-  const u = e.age / e.life;
-  if (u < 0.2) {
-    const t = u / 0.2;
-    return 1.18 * t * (2 - t);
-  }
-  if (u < 0.34) return 1.18 - 0.18 * ((u - 0.2) / 0.14);
-  if (u < 0.72) return 1 + 0.04 * Math.sin(e.age * 34);
-  const t = (u - 0.72) / 0.28;
-  return Math.max(0, 1 - t * t);
-}
-
-function drawOrb(ctx: Ctx, cam: Camera, e: Orb): void {
-  const s = orbSwell(e);
-  if (s <= 0.02) return;
-  const c = project(cam, e.x, e.y, e.z);
-  const R = e.r * s * c.k;
-  const view = [cam.cx - e.x, cam.cy - e.y, cam.f - e.z];
-  // The hoops: circles in tilted planes, each cut where it passes behind the
-  // ball so the far half can be drawn first.
-  const SEG = 26;
-  const hoops: { front: number[][]; back: number[][] }[] = [];
-  for (let i = 0; i < e.hoops; i++) {
-    const tilt = 0.5 + ((e.seed * 7 + i * 0.37) % 1) * 0.75;
-    const turn = e.seed * TAU + i * 2.3 + e.spin * e.age * (i % 2 ? -1 : 1);
-    // The plane's two axes: one in the table plane, one tipped up out of it.
-    const ux = Math.cos(turn), uy = Math.sin(turn);
-    const wx = -Math.sin(turn) * Math.cos(tilt), wy = Math.cos(turn) * Math.cos(tilt), wz = Math.sin(tilt);
-    const rad = e.r * s * (1.42 + i * 0.16);
-    const front: number[][] = [];
-    const back: number[][] = [];
-    let run: number[] = [];
-    let wasNear: boolean | null = null;
-    for (let k = 0; k <= SEG; k++) {
-      const th = (k / SEG) * TAU;
-      const ox = (Math.cos(th) * ux + Math.sin(th) * wx) * rad;
-      const oy = (Math.cos(th) * uy + Math.sin(th) * wy) * rad;
-      const oz = Math.sin(th) * wz * rad;
-      const near = ox * view[0] + oy * view[1] + oz * view[2] >= 0;
-      const p = project(cam, e.x + ox, e.y + oy, Math.max(0, e.z + oz));
-      if (wasNear !== null && near !== wasNear) {
-        run.push(p.x, p.y);
-        (wasNear ? front : back).push(run);
-        run = [];
-      }
-      run.push(p.x, p.y);
-      wasNear = near;
-    }
-    if (run.length >= 4) (wasNear ? front : back).push(run);
-    hoops.push({ front, back });
-  }
-  const hoop = (runs: number[][], a: number) => {
-    const w = Math.max(1.4, R * 0.075);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const r of runs) {
-      ctx.beginPath();
-      ctx.moveTo(r[0], r[1]);
-      for (let k = 2; k < r.length; k += 2) ctx.lineTo(r[k], r[k + 1]);
-      ctx.globalAlpha = a * 0.55;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = w + 2;
-      ctx.stroke();
-      ctx.globalAlpha = a;
-      ctx.strokeStyle = e.alt;
-      ctx.lineWidth = w;
-      ctx.stroke();
-    }
-  };
-  const a = Math.min(1, s * 1.4);
-  for (const h of hoops) hoop(h.back, a * 0.55);
-  ctx.globalAlpha = a * 0.75;
-  dab(ctx, e.color, c.x, c.y, R * 2.3);
-  ctx.globalAlpha = a;
-  ctx.drawImage(ball(e.color, e.alt), c.x - R, c.y - R, R * 2, R * 2);
-  ctx.beginPath();
-  ctx.arc(c.x, c.y, R, 0, TAU);
-  ctx.globalAlpha = a * 0.75;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  for (const h of hoops) hoop(h.front, a);
-}
-
-/** A hemisphere of force on the table. Its level circles stay circles to
- *  this camera — each one higher, smaller and further up the screen — so the
- *  dome's outline is the envelope of that stack. */
-function drawDome(ctx: Ctx, cam: Camera, e: Dome): void {
-  const u = e.age / e.life;
-  const r = e.r0 + (e.r1 - e.r0) * easeOut(u);
-  const a = Math.min(1, u / 0.08) * Math.pow(1 - u, 1.5);
-  if (a <= 0.01) return;
-  const LEVELS = 10;
-  const levels: { x: number; y: number; r: number }[] = [];
-  for (let i = 0; i <= LEVELS; i++) {
-    const phi = (Math.PI / 2) * (1 - i / LEVELS);     // from the table up to the crown
-    const p = project(cam, e.x, e.y, r * Math.cos(phi));
-    levels.push({ x: p.x, y: p.y, r: r * Math.sin(phi) * p.k });
-  }
-  const DIRS = 56;
-  const outline: number[] = [];
-  for (let k = 0; k < DIRS; k++) {
-    const th = (k / DIRS) * TAU;
-    const dx = Math.cos(th), dy = Math.sin(th);
-    let best = levels[0];
-    let reach = -Infinity;
-    for (const l of levels) {
-      const s = l.x * dx + l.y * dy + l.r;
-      if (s > reach) { reach = s; best = l; }
-    }
-    outline.push(best.x + dx * best.r, best.y + dy * best.r);
-  }
-  // The shell: painted once as a disc, stretched here over the outline.
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i < outline.length; i += 2) {
-    if (outline[i] < x0) x0 = outline[i];
-    if (outline[i] > x1) x1 = outline[i];
-    if (outline[i + 1] < y0) y0 = outline[i + 1];
-    if (outline[i + 1] > y1) y1 = outline[i + 1];
-  }
-  ctx.save();
-  poly(ctx, outline);
-  ctx.clip();
-  ctx.globalAlpha = a;
-  ctx.drawImage(shellDisc(e.color, e.alt), x0, y0, x1 - x0, y1 - y0);
-  ctx.restore();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  // The lines of the shell give its curve away: level circles, each higher
-  // and smaller, and meridians bowing over the crown.
-  ctx.strokeStyle = e.alt;
-  ctx.lineWidth = 1.2;
-  for (const i of [4, 7]) {
-    const l = levels[i];
-    ctx.beginPath();
-    ctx.arc(l.x, l.y, l.r, 0.15, Math.PI - 0.15);
-    ctx.globalAlpha = a * 0.42;
-    ctx.stroke();
-  }
-  for (let m = 0; m < 2; m++) {
-    const lam = (m / 2) * Math.PI + 0.5;
-    ctx.beginPath();
-    for (let j = 0; j <= 12; j++) {
-      const phi = ((j / 12) - 0.5) * Math.PI;       // from the table, over the crown, to the table
-      const p = project(cam, e.x + r * Math.sin(phi) * Math.cos(lam), e.y + r * Math.sin(phi) * Math.sin(lam), r * Math.cos(phi));
-      if (j === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
-    }
-    ctx.globalAlpha = a * 0.24;
-    ctx.stroke();
-  }
-  // Where it stands on the table: the far half faint, seen through the shell.
-  ctx.beginPath();
-  ctx.arc(e.x, e.y, r, Math.PI, TAU);
-  ctx.globalAlpha = a * 0.3;
-  ctx.strokeStyle = e.color;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  poly(ctx, outline);
-  ctx.globalAlpha = a * 0.55;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.globalAlpha = a;
-  ctx.strokeStyle = e.color;
-  ctx.lineWidth = 2.4;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(e.x, e.y, r, 0, Math.PI);
-  ctx.globalAlpha = a;
-  ctx.strokeStyle = tint(e.color, 0.2);
-  ctx.lineWidth = 2.8;
-  ctx.stroke();
-  // The lamp on the shell: a streak high on the lit shoulder.
-  const hl = levels[6];
-  ctx.beginPath();
-  ctx.arc(hl.x, hl.y, hl.r * 0.82, -2.5, -1.5);
-  ctx.globalAlpha = a * 0.9;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = Math.max(2.4, r * 0.04);
-  ctx.stroke();
-}
-
-/** A column of light: shot up off the table, widening as it nears the lens,
- *  hot down its middle and fading at the top. */
-function drawPillar(ctx: Ctx, cam: Camera, e: Pillar): void {
-  const u = e.age / e.life;
-  const h = e.h * easeOut(u / 0.2);
-  const thin = u < 0.3 ? 1 : Math.max(0, 1 - (u - 0.3) / 0.7);
-  const a = Math.pow(thin, 1.2) * Math.min(1, u / 0.04);
-  if (a <= 0.01 || h < 2) return;
-  const r = e.r * (0.3 + 0.7 * thin);
-  const top = project(cam, e.x, e.y, h);
-  const ax = top.x - e.x;
-  const ay = top.y - e.y;
-  const L = Math.hypot(ax, ay) || 1;
-  const nx = -ay / L;
-  const ny = ax / L;
-  const rt = r * top.k * 1.3;
-  // The light it throws on the table round its foot.
-  ctx.globalAlpha = a * 0.75;
-  dab(ctx, e.color, e.x, e.y, r * 2.6, r * 2.1);
-  // The column: the beam, stood on its foot and turned along the axis.
-  ctx.save();
-  ctx.translate(e.x, e.y);
-  ctx.rotate(Math.atan2(ax, -ay));
-  ctx.globalAlpha = a;
-  ctx.drawImage(beam(e.color, e.alt), -rt, -L, rt * 2, L);
-  ctx.restore();
-  // Streaks of it climbing: they give the column its direction and speed.
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 5; i++) {
-    const lane = ((i * 0.37 + 0.13) % 1) * 2 - 1;                  // −1..1 across the column
-    const t0 = (e.age * (2.2 + (i % 3) * 0.7) + i * 0.23) % 1;
-    const t1 = Math.min(1, t0 + 0.2);
-    const w0 = rt * (BEAM_TAPER + (1 - BEAM_TAPER) * t0) * lane * 0.7;
-    const w1 = rt * (BEAM_TAPER + (1 - BEAM_TAPER) * t1) * lane * 0.7;
-    ctx.globalAlpha = a * 0.75 * (1 - t0);
-    ctx.strokeStyle = e.alt;
-    ctx.lineWidth = Math.max(1, r * 0.09);
-    line(ctx, e.x + ax * t0 + nx * w0, e.y + ay * t0 + ny * w0, e.x + ax * t1 + nx * w1, e.y + ay * t1 + ny * w1);
-  }
-  // Its foot: a bright ring on the table.
-  ctx.beginPath();
-  ctx.arc(e.x, e.y, r * 0.9, 0, TAU);
-  ctx.globalAlpha = a * 0.5;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.globalAlpha = a;
-  ctx.strokeStyle = e.alt;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-}
-
-/** A curtain of light standing on a line of the table. */
-function drawWall(ctx: Ctx, cam: Camera, e: Wall): void {
-  const u = e.age / e.life;
-  const h = e.h * easeOut(u / 0.22);
-  const a = Math.pow(1 - u, 1.3) * Math.min(1, u / 0.05);
-  if (a <= 0.01 || h < 2) return;
-  const a1 = project(cam, e.a.x, e.a.y, h);
-  const b1 = project(cam, e.b.x, e.b.y, h);
-  const mx = (e.a.x + e.b.x) / 2, my = (e.a.y + e.b.y) / 2;
-  const tx = (a1.x + b1.x) / 2, ty = (a1.y + b1.y) / 2;
-  const up = ctx.createLinearGradient(mx, my, tx, ty);
-  up.addColorStop(0, withAlpha(e.alt, 0.9));
-  up.addColorStop(0.18, withAlpha(e.color, 0.7));
-  up.addColorStop(1, withAlpha(e.color, 0));
-  ctx.beginPath();
-  ctx.moveTo(e.a.x, e.a.y);
-  ctx.lineTo(e.b.x, e.b.y);
-  ctx.lineTo(b1.x, b1.y);
-  ctx.lineTo(a1.x, a1.y);
-  ctx.closePath();
-  ctx.globalAlpha = a;
-  ctx.fillStyle = up;
-  ctx.fill();
-  ctx.lineCap = 'round';
-  ctx.globalAlpha = a * 0.55;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 4.5;
-  line(ctx, e.a.x, e.a.y, e.b.x, e.b.y);
-  ctx.globalAlpha = a;
-  ctx.strokeStyle = e.alt;
-  ctx.lineWidth = 2.2;
-  line(ctx, e.a.x, e.a.y, e.b.x, e.b.y);
-}
-
-function drawLightning(ctx: Ctx, cam: Camera, e: Lightning): void {
-  const u = e.age / e.life;
-  // It stutters: bright, nearly out, bright again, then gone.
-  const flicker = u < 0.12 ? u / 0.12 : u < 0.3 ? 1 - ((u - 0.12) / 0.18) * 0.75 : u < 0.45 ? 0.25 + ((u - 0.3) / 0.15) * 0.75 : 1 - (u - 0.45) / 0.55;
-  const a = Math.max(0, flicker);
-  if (a <= 0.01) return;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const path = (pts: number[], width: number) => {
-    const scr: { x: number; y: number; k: number }[] = [];
-    let k = 0;
-    for (let i = 0; i < pts.length; i += 3) {
-      const p = project(cam, pts[i], pts[i + 1], pts[i + 2]);
-      scr.push(p);
-      k += p.k;
-    }
-    k /= scr.length;
-    // The glow first, a dab at every other joint, bigger the nearer the lens.
-    ctx.globalAlpha = a * 0.34;
-    for (let i = 0; i < scr.length; i += 2) dab(ctx, e.color, scr[i].x, scr[i].y, width * 5 * scr[i].k);
-    ctx.beginPath();
-    ctx.moveTo(scr[0].x, scr[0].y);
-    for (let i = 1; i < scr.length; i++) ctx.lineTo(scr[i].x, scr[i].y);
-    for (let pass = 0; pass < 3; pass++) {
-      ctx.globalAlpha = pass === 0 ? a * 0.6 : a;
-      ctx.strokeStyle = pass === 0 ? INK : pass === 1 ? e.color : e.alt;
-      ctx.lineWidth = (pass === 0 ? width + 2.4 : pass === 1 ? width : width * 0.4) * k;
-      ctx.stroke();
-    }
-  };
-  path(e.pts, e.width);
-  for (const b of e.branches) path(b, e.width * 0.5);
-}
-
 // ---------------------------------------------------------------------------
 // The frame.
 // ---------------------------------------------------------------------------
 
-/** Painted on the table itself, under every shadow. */
-function onTable(e: Ent): boolean {
-  return e.t === 'decal' || (e.t === 'ring' && e.z < 6);
-}
-
-/** How near the lens a thing is, for the back-to-front sort: the camera sits
- *  toward the bottom of the screen and above, so nearer is lower down the
- *  screen and higher off the table. */
-function nearness(e: Ent): number {
-  switch (e.t) {
-    case 'particle': case 'flash': case 'orb': case 'bolt': return e.y * 0.59 + e.z * 0.81;
-    case 'ring': return e.y * 0.59 + e.z * 0.81;
-    case 'dome': return (e.y + e.r1 * 0.5) * 0.59;
-    case 'pillar': return e.y * 0.59 + 4;
-    case 'wall': return Math.max(e.a.y, e.b.y) * 0.59 + 4;
-    case 'tracer': return Math.max(e.a.y, e.b.y) * 0.59 + e.z * 0.81;
-    case 'lightning': return 1e6;
-    case 'decal': return -1e6;
-  }
-}
+/** How near the lens a particle is, for the back-to-front sort of the solids:
+ *  the camera sits toward the bottom of the screen and above, so nearer is
+ *  lower down the screen and higher off the table. */
+const nearness = (p: Particle) => p.y * 0.59 + p.z * 0.81;
 
 export interface Bounds { x0: number; y0: number; x1: number; y1: number }
 
@@ -1020,31 +1016,26 @@ export function boundsOf(world: World, cam: Camera): Bounds | null {
   for (const e of world.ents) {
     if (e.delay > 0) continue;
     switch (e.t) {
-      case 'particle': body(e.x, e.y, e.z, e.size * 5 + 30); break;
+      case 'particle': body(e.x, e.y, e.z, e.size * 6 + 44); break;
       case 'flash': {
-        const reach = e.r * (1.3 + e.lance) * 1.2 + 10;
-        body(e.x, e.y, e.z, reach * 2.6);
-        body(e.x, e.y, e.z + reach, reach);
+        // The flare across the lens reaches furthest.
+        const reach = e.r * Math.max(6.4, 3.4 + e.lance * 2.2) + 12;
+        body(e.x, e.y, e.z, reach);
         break;
       }
       case 'decal': take(e.x, e.y, e.r * 1.6 + 4); break;
-      case 'ring': {
-        const r = Math.max(e.r0, e.r1) + e.width * 6 + 8;
-        body(e.x, e.y, e.z, r);
-        body(e.x, e.y, e.z + Math.max(5, e.width * 4.4), r);
-        break;
-      }
-      case 'tracer': body(e.a.x, e.a.y, e.z, e.width * 4 + 8); body(e.b.x, e.b.y, e.z, e.width * 4 + 8); break;
+      case 'ring': body(e.x, e.y, e.z, Math.max(e.r0, e.r1) + e.width * 5 + 8); break;
+      case 'tracer': body(e.a.x, e.a.y, e.z, e.width * 6 + 10); body(e.b.x, e.b.y, e.z, e.width * 6 + 10); break;
       case 'bolt': {
-        body(e.x, e.y, e.z, e.size * 5 + 8);
-        for (let i = 0; i < e.tail.length; i += 3) body(e.tail[i], e.tail[i + 1], e.tail[i + 2], e.size * 2 + 6);
+        body(e.x, e.y, e.z, e.size * 6 + 10);
+        for (let i = 0; i < e.tail.length; i += 3) body(e.tail[i], e.tail[i + 1], e.tail[i + 2], e.size * 3 + 8);
         break;
       }
-      case 'orb': body(e.x, e.y, e.z, e.r * 3.4 + 12); break;
-      case 'dome': body(e.x, e.y, 0, e.r1 * 1.3 + 10); body(e.x, e.y, e.r1, e.r1 * 0.5 + 10); break;
-      case 'pillar': body(e.x, e.y, 0, e.r * 3 + 10); body(e.x, e.y, e.h, e.r * 2 + 10); break;
+      case 'orb': body(e.x, e.y, e.z, e.r * 3.8 + 12); break;
+      case 'dome': body(e.x, e.y, 0, e.r1 * 1.4 + 10); body(e.x, e.y, e.r1, e.r1 * 0.5 + 10); break;
+      case 'pillar': body(e.x, e.y, 0, e.r * 3.2 + 10); body(e.x, e.y, e.h, e.r * 2 + 10); break;
       case 'wall':
-        for (const p of [e.a, e.b]) { body(p.x, p.y, 0, 12); body(p.x, p.y, e.h, 12); }
+        for (const p of [e.a, e.b]) { body(p.x, p.y, 0, 30); body(p.x, p.y, e.h, 30); }
         break;
       case 'lightning': {
         const all = [e.pts, ...e.branches];
@@ -1060,29 +1051,39 @@ export function boundsOf(world: World, cam: Camera): Bounds | null {
 export function paint(ctx: Ctx, world: World, cam: Camera): void {
   const live = world.ents.filter((e) => e.delay <= 0);
   if (live.length === 0) return;
-  // On the table: stains, then the shockwaves that hug it.
-  for (const e of live) if (e.t === 'decal') drawDecal(ctx, e);
-  for (const e of live) if (e.t === 'ring' && e.z < 6) drawRing(ctx, cam, e);
+  // What is solid: stains on the table, shadows, then smoke and debris from
+  // the furthest to the nearest the lens.
+  ctx.globalCompositeOperation = 'source-over';
+  const bodies: Particle[] = [];
+  for (const e of live) {
+    if (e.t === 'decal') drawDecal(ctx, e);
+    else if (e.t === 'particle') bodies.push(e);
+  }
   for (const e of live) {
     if (e.t === 'particle') shadowParticle(ctx, e);
     else if (e.t === 'bolt') shadowBolt(ctx, e);
     else if (e.t === 'tracer') shadowTracer(ctx, e);
     else if (e.t === 'orb') shadowOrb(ctx, e);
   }
-  const air = live.filter((e) => !onTable(e)).sort((p, q) => nearness(p) - nearness(q));
-  for (const e of air) {
+  for (const e of live) underLight(ctx, cam, e);
+  bodies.sort((p, q) => nearness(p) - nearness(q));
+  for (const p of bodies) solidParticle(ctx, cam, p);
+  // The light, added onto itself: where it piles up it burns white.
+  ctx.globalCompositeOperation = 'lighter';
+  for (const e of live) {
     switch (e.t) {
-      case 'particle': drawParticle(ctx, cam, e); break;
-      case 'ring': drawRing(ctx, cam, e); break;
-      case 'flash': drawFlash(ctx, cam, e); break;
-      case 'bolt': drawBolt(ctx, cam, e); break;
-      case 'tracer': drawTracer(ctx, cam, e); break;
-      case 'orb': drawOrb(ctx, cam, e); break;
-      case 'dome': drawDome(ctx, cam, e); break;
-      case 'pillar': drawPillar(ctx, cam, e); break;
-      case 'wall': drawWall(ctx, cam, e); break;
-      case 'lightning': drawLightning(ctx, cam, e); break;
+      case 'particle': lightParticle(ctx, cam, e); break;
+      case 'ring': lightRing(ctx, cam, e); break;
+      case 'flash': lightFlash(ctx, cam, e); break;
+      case 'bolt': lightBolt(ctx, cam, e); break;
+      case 'tracer': lightTracer(ctx, cam, e); break;
+      case 'orb': lightOrb(ctx, cam, e); break;
+      case 'dome': lightDome(ctx, cam, e); break;
+      case 'pillar': lightPillar(ctx, cam, e); break;
+      case 'wall': lightWall(ctx, cam, e); break;
+      case 'lightning': lightLightning(ctx, cam, e); break;
     }
   }
+  ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
 }

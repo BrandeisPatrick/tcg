@@ -142,7 +142,7 @@ export function kickFor(impulse: FxImpulse): Kick {
     });
   switch (kind) {
     case 'hit': {
-      const { x, y } = along(5 + 6 * strength, [0, 1, -0.45, 0.2, -0.08, 0]);
+      const { x, y } = along(9 + 10 * strength, [0, 1, -0.45, 0.2, -0.08, 0]);
       return {
         keyframes: {
           x, y, rotate: flat(6, 0),
@@ -154,7 +154,7 @@ export function kickFor(impulse: FxImpulse): Kick {
       };
     }
     case 'ko': {
-      const { x, y } = along(9 + 7 * strength, [0, 1, -0.5, 0.3, -0.15, 0.05, 0]);
+      const { x, y } = along(14 + 10 * strength, [0, 1, -0.5, 0.3, -0.15, 0.05, 0]);
       const twist = ux >= 0 ? 1 : -1;
       return {
         keyframes: {
@@ -190,12 +190,12 @@ export function kickFor(impulse: FxImpulse): Kick {
       const gap = Math.max(0.04, impulse.gap ?? 0.05);
       const total = lead + 2 * gap + 0.3;
       const t = (s: number) => Math.round((s / total) * 1000) / 1000;
-      const { x, y } = along(4 + 4 * strength, [0, -0.25, -1, -0.4, -1, -0.4, -1, 0.18, 0]);
+      const { x, y } = along(6 + 6 * strength, [0, -0.25, -1, -0.4, -1, -0.4, -1, 0.18, 0]);
       return {
         keyframes: {
-          x, y, rotate: flat(9, 0), scale: [1, 1.04, 1.03, 1.025, 1.03, 1.025, 1.03, 0.995, 1],
+          x, y, rotate: flat(9, 0), scale: [1, 1.09, 1.07, 1.06, 1.07, 1.06, 1.07, 0.99, 1],
           ...rock(9 + 5 * strength, [0, -0.3, 1, 0.35, 1, 0.35, 1, -0.2, 0]),
-          [LIFT_VAR]: [0, 0.7, 0.6, 0.5, 0.6, 0.5, 0.6, 0, 0],
+          [LIFT_VAR]: [0, 1, 0.9, 0.8, 0.9, 0.8, 0.9, 0, 0],
         },
         duration: total,
         times: [0, t(lead * 0.85), t(lead + 0.025), t(lead + gap * 0.7), t(lead + gap + 0.025), t(lead + gap * 1.7), t(lead + 2 * gap + 0.025), t(lead + 2 * gap + 0.16), 1],

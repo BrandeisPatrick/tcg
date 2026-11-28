@@ -418,7 +418,7 @@ export function FxShowroom({ extra = [] }: { extra?: ExtraGroup[] }) {
             time the page scrolls, so without this the tiles would glide in
             from where they last were on the next render. */}
         <motion.div layoutRoot className={pinned ? 'gal-fx__stage gal-fx__stage--stick' : 'gal-fx__stage'}>
-          <div className="gal-fx__band" style={{ padding: pad, gap, alignItems: two ? 'flex-start' : 'center' }}>
+          <div className="gal-fx__band" data-fx-table style={{ padding: pad, gap, alignItems: two ? 'flex-start' : 'center' }}>
             {row('Rival', ['r0', 'r1', 'r2'])}
             {row('You', ['y0', 'y1', 'y2'])}
           </div>

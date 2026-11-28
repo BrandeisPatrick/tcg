@@ -1,28 +1,29 @@
 /**
  * "Card got hit" — one animation family per damage type, and a unique intro
- * for every tagged effect. Each family leaves its mark on the card (light off
- * the impact, craters, a tear, the amount as a block of type) and throws the
- * rest into the air on the FX stage, where it has volume and height and falls
- * back to the table. The tile itself rocks via FxImpulse.
+ * for every tagged effect. Each family leaves its mark on the card (a blink of
+ * white as the blow lands, light off the impact, craters, a cut, the amount)
+ * and throws the rest into the air on the FX stage, where it is light and
+ * debris with height that falls back to the table. The tile itself rocks via
+ * FxImpulse, and the stage dims the scene, shakes the table and holds a frame.
  *
- *   bullet  gunfire — muzzle flash, casings, a tracer volley; craters punched
- *           into the print one after another, the card torn up round each,
- *           sparks carrying on past them and chads of the card flung up
- *   spirit  arcane — a ball of the ink swells out of the print with hoops
- *           turning round it, a dome of force rolls off the card and a column
- *           of light stands in it, embers winding toward the viewer
- *   pure    raw — the print torn across and its halves curled up off the
- *           table, a curtain of teal light in the rip, glass thrown off
- *           either side; Bleed instead runs red down the print and drips
- *           onto the paper
+ *   bullet  gunfire — a tongue of flame, casings, tracers of light; each
+ *           round lands in a burst of orange-white and leaves a crater with a
+ *           rim that glows hot and cools, chads of the card flung up
+ *   spirit  arcane — a ball of plasma in the ink swells out of the print with
+ *           comets racing round it, a bubble of force rolls off the card and a
+ *           column of light stands in it, embers winding toward the viewer
+ *   pure    raw — a slash of light crosses the card; its halves curl up off
+ *           the table over the light coming through the cut, glass thrown off
+ *           either side; Bleed instead runs red down the print and drips onto
+ *           the paper
  *   KO      the print cracks from the impact point, then the card itself
  *           breaks into shards that fly off the table; the K.O. sticker is
  *           slammed down on what is left
  *
  * Tagged hits add their own lead-in before the impact: Djinn's Mark glyphs
  * converge on the target and detonate amber, an Echo's hoops drop onto the
- * card, Naptime's letters float off before the burst, a Killing Blow slashes
- * first, a Ricochet bounces in, Tesla arcs across.
+ * card, Naptime's letters float off before the burst, a Killing Blow is two
+ * slashes of light, a Ricochet bounces in, Tesla arcs across.
  */
 import { motion } from 'framer-motion';
 import type { HitFx } from '@/engine/types';
@@ -31,10 +32,10 @@ import { fonts } from '../../tokens';
 import { FX_INK, FX_TIMING, TAG_INFO, numeralInk, tagLead } from './fxCatalog';
 import { useFxCalm } from './FxMotionContext';
 import { type Pt, type Rect, angleOf, center, clamp, edgePoint, scatterInRect, seeded } from './geometry';
-import { Bolt, EASE_OUT, Fixed, Gunfire, LightningArc, Numeral, Sheen, Stamp, Wash, numeralSize, sec } from './primitives';
+import { Bolt, EASE_OUT, Fixed, Gunfire, ImpactFlash, LightningArc, Numeral, Sheen, Stamp, Wash, numeralSize, sec } from './primitives';
 import { ShatterPieces, TearHalves } from './shatter';
 import { useStage } from './stage/FxStage';
-import { bleedSpill, castCharge, chads, dome, gunImpact, koBlast, pureTear, ring, sparks, spiritBurst, stampDust, wall } from './stage/emitters';
+import { bleedSpill, castCharge, chads, dome, gunImpact, koBlast, pureTear, ring, slash, sparks, spiritBurst, stampDust, wall } from './stage/emitters';
 
 const stampSize = (rect: Rect) => clamp(Math.round(rect.width * 0.1), 11, 22);
 
@@ -94,6 +95,9 @@ export function HitImpact({ ev, rect, sourceRect, tile, at, hold, ownerInk = FX_
         <LightningArc from={from} to={center(rect)} at={at - lead} dur={lead + 60} seed={seed} />
       )}
 
+      {/* The blink of white a struck card gives, whatever struck it. */}
+      {ev.amount > 0 && <ImpactFlash rect={rect} at={at} peak={ev.ko ? 1 : 0.85} />}
+
       {/* Impact by type */}
       {ev.type === 'attack' && (
         <GunBurst rect={rect} amount={ev.amount} at={at} hold={hold} seed={seed} from={muzzle} ownerInk={ownerInk} volley={gunfire && !!muzzle && !travelsItself} />
@@ -145,7 +149,7 @@ const STAMPED_TAGS = new Set<string>(['djinns_mark', 'reverb', 'naptime', 'execu
  *  lamp catch it; the rest are in their own shade. */
 const HOLE_PETALS = Array.from({ length: 7 }, (_, i) => {
   const a = (i / 7) * Math.PI * 2 + 0.35;
-  const tip = 10.6 + (i % 3) * 1.5;
+  const tip = 9.2 + (i % 3) * 1.2;
   const at = (ang: number, r: number) => `${(16 + Math.cos(ang) * r).toFixed(2)} ${(16 + Math.sin(ang) * r).toFixed(2)}`;
   return {
     d: `M ${at(a - 0.36, 6)} L ${at(a - 0.05, tip)} L ${at(a + 0.36, 6)} Z`,
@@ -174,6 +178,12 @@ function BulletHole({ x, y, size, at, hold, turn = 0 }: { x: number; y: number; 
             <stop offset="0.62" stopColor="#000" stopOpacity="0.3" />
             <stop offset="1" stopColor="#000" stopOpacity="0" />
           </radialGradient>
+          <radialGradient id="fx-hole-heat">
+            <stop offset="0.36" stopColor="#fff2c2" stopOpacity="0.95" />
+            <stop offset="0.5" stopColor="#ffa23c" stopOpacity="0.9" />
+            <stop offset="0.74" stopColor="#ff5a1f" stopOpacity="0.4" />
+            <stop offset="1" stopColor="#ff5a1f" stopOpacity="0" />
+          </radialGradient>
           <linearGradient id="fx-hole-wall" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#8a6a48" />
             <stop offset="1" stopColor="#e9d7b2" />
@@ -181,8 +191,12 @@ function BulletHole({ x, y, size, at, hold, turn = 0 }: { x: number; y: number; 
         </defs>
         {/* The dent: the print pressed in round the hole. */}
         <circle cx="16" cy="16" r="16" fill="url(#fx-hole-dent)" />
+        {/* Hot from the round: the rim glows and cools. */}
+        <motion.circle cx="16" cy="16" r="15" fill="url(#fx-hole-heat)"
+          initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 0.55, 0] }}
+          transition={{ duration: 0.75, delay: sec(at), times: [0, 0.06, 0.4, 1], ease: 'easeOut' }} />
         <g transform={`rotate(${turn} 16 16)`}>
-          <g stroke={poster.ink} strokeWidth="1.1" strokeLinecap="round" opacity="0.85">
+          <g stroke={poster.ink} strokeWidth="0.9" strokeLinecap="round" opacity="0.55">
             <line x1="16" y1="16" x2="1" y2="6" />
             <line x1="16" y1="16" x2="31" y2="9" />
             <line x1="16" y1="16" x2="21" y2="32" />
@@ -193,7 +207,7 @@ function BulletHole({ x, y, size, at, hold, turn = 0 }: { x: number; y: number; 
             {HOLE_PETALS.map((p, i) => <path key={i} d={p.d} />)}
           </g>
           {HOLE_PETALS.map((p, i) => (
-            <path key={i} d={p.d} fill={p.lit ? FX_INK.cream : '#a5865f'} stroke={poster.ink} strokeWidth="0.8" strokeLinejoin="round" />
+            <path key={i} d={p.d} fill={p.lit ? '#e2d2ac' : '#8f7450'} stroke={poster.ink} strokeWidth="0.5" strokeOpacity="0.7" strokeLinejoin="round" />
           ))}
         </g>
         {/* The hole: its far wall is the card's own thickness, lit from above;
@@ -319,46 +333,41 @@ function SpiritBurst({ rect, at, hold, seed, accent, big = false, z = 80 }: {
 // Pure — raw, and Bleed.
 // ---------------------------------------------------------------------------
 
-/** Pure damage rips the print across. With the card's live `tile` the two
- *  halves really part — curling up off the table over a dark gap — before
- *  they close again; the stage throws glass off either side of the rip. */
+/** Pure damage cuts the print across: a slash of light crosses the card,
+ *  and where it passed the card is open — with the card's live `tile` the two
+ *  halves really part, curling up off the table over the light coming through
+ *  the cut, before they close again. The stage throws the slash, the curtain
+ *  of light standing in the cut and the glass off either side of it. */
 function PureBurst({ rect, tile, at, hold, seed, z = 80 }: {
   rect: Rect; tile?: HTMLElement | null; at: number; hold: number; seed: number; z?: number;
 }) {
+  const calm = useFxCalm();
   const rng = seeded(seed);
   const tearY = rect.height * 0.45;
-  const pts = Array.from({ length: 9 }, (_, i) => ({
-    x: (i / 8) * rect.width,
-    y: tearY + (i % 2 ? -1 : 1) * (6 + rng() * 10),
+  // A cut, not a sawtooth: an almost straight line that wanders a little.
+  const N = 14;
+  const pts = Array.from({ length: N + 1 }, (_, i) => ({
+    x: (i / N) * rect.width,
+    y: tearY + (rng() - 0.5) * 2 * (i === 0 || i === N ? 2 : 7),
   }));
   const d = pts.map((p, i) => `${i ? 'L' : 'M'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
-  const tr = { duration: sec(hold * 0.8), delay: sec(at), times: [0, 0.3, 0.8, 1] };
-  useStage((s) => s.at(at + 40, (stage) => stage.add(pureTear({
-    a: { x: rect.left + rect.width * 0.08, y: rect.top + tearY }, b: { x: rect.left + rect.width * 0.92, y: rect.top + tearY },
+  useStage((s) => s.at(at, (stage) => stage.add(pureTear({
+    a: { x: rect.left - rect.width * 0.12, y: rect.top + tearY }, b: { x: rect.left + rect.width * 1.12, y: rect.top + tearY },
     seed, density: stage.density,
   }))));
+  // The cut is drawn in a blink, burns white, and cools to the ink as it goes.
+  const cut = { duration: sec(hold * 0.7), delay: sec(at), times: [0, 0.12, 0.5, 1] };
   return (
     <>
-      <TearHalves rect={rect} source={tile} line={pts} at={at + 60} z={z - 1} />
+      <TearHalves rect={rect} source={tile} line={pts} at={at + 70} z={z - 1} glow={FX_INK.pure} />
       <Fixed rect={rect} clip z={z}>
-        <Wash color={FX_INK.pure} peak={0.55} at={at} dur={hold * 0.8} radial origin={`50% ${tearY.toFixed(0)}px`} holdFrac={0.4} />
-        <svg width={rect.width} height={rect.height} style={{ position: 'absolute', inset: 0 }}>
-          {/* The rip: dark where the print has parted, a bright torn edge on it. */}
-          <motion.path d={d} fill="none" stroke="#0b0908" strokeWidth={8} strokeLinejoin="round"
-            initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: [0, 1, 1, 1], opacity: [0, 0.9, 0.9, 0] }} transition={tr} />
-          <motion.path d={d} fill="none" stroke={FX_INK.pure} strokeWidth={4} strokeLinejoin="round"
-            initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: [0, 1, 1, 1], opacity: [0, 1, 1, 0] }} transition={tr} />
-          <motion.path d={d} fill="none" stroke={FX_INK.cream} strokeWidth={1.6} strokeLinejoin="round"
-            initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: [0, 1, 1, 1], opacity: [0, 1, 1, 0] }} transition={tr} />
+        <Wash color={FX_INK.pure} peak={0.5} at={at} dur={hold * 0.7} radial origin={`50% ${tearY.toFixed(0)}px`} holdFrac={0.3} />
+        <svg width={rect.width} height={rect.height} style={{ position: 'absolute', inset: 0, overflow: 'visible', filter: calm ? undefined : `drop-shadow(0 0 3px ${FX_INK.pure}) drop-shadow(0 0 9px ${FX_INK.pure})` }}>
+          <motion.path d={d} fill="none" stroke={FX_INK.pure} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round"
+            initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: [0, 1, 1, 1], opacity: [0, 0.9, 0.7, 0] }} transition={cut} />
+          <motion.path d={d} fill="none" stroke="#ffffff" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"
+            initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: [0, 1, 1, 1], opacity: [0, 1, 0.8, 0] }} transition={cut} />
         </svg>
-        {[0, 1].map((i) => (
-          <motion.div key={i}
-            initial={{ y: -6, opacity: 0 }}
-            animate={{ y: [-6, rect.height + 6], opacity: [0, 0.6, 0.6, 0] }}
-            transition={{ duration: 0.45, delay: sec(at + i * 120), ease: 'linear', times: [0, 0.1, 0.9, 1] }}
-            style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 3, background: FX_INK.cream, mixBlendMode: 'overlay' }}
-          />
-        ))}
       </Fixed>
     </>
   );
@@ -543,37 +552,44 @@ export function SleepLetters({ rect, at, dur, ink, z = 86 }: { rect: Rect; at: n
   );
 }
 
-/** Killing Blow — two slashes cut across the card before the hit lands,
- *  each one throwing sparks and strips of the print along its line. */
+/** Killing Blow — two slashes of light cut across the card before the hit
+ *  lands: each a streak that crosses it in a blink and leaves the cut burning,
+ *  a curtain of light standing in it, sparks and strips of the print thrown
+ *  along its line. */
 function ExecuteSlash({ rect, at, dur, seed, z = 86 }: { rect: Rect; at: number; dur: number; seed: number; z?: number }) {
+  const calm = useFxCalm();
   const w = rect.width;
   const h = rect.height;
   const d1 = `M ${-w * 0.2} ${-h * 0.1} L ${w * 1.2} ${h * 1.1}`;
   const d2 = `M ${w * 1.15} ${h * 0.1} L ${-w * 0.15} ${h * 0.9}`;
   const stroke = (d: string, color: string, width: number, delay: number) => (
     <motion.path d={d} stroke={color} strokeWidth={width} strokeLinecap="round" fill="none"
-      initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: [0, 1, 1, 1], opacity: [0, 0.95, 0.95, 0] }}
-      transition={{ duration: sec(dur + 600), delay: sec(delay), times: [0, 0.25, 0.75, 1], ease: 'easeOut' }} />
+      initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: [0, 1, 1, 1], opacity: [0, 1, 0.8, 0] }}
+      transition={{ duration: sec(dur + 520), delay: sec(delay), times: [0, 0.14, 0.6, 1], ease: 'easeOut' }} />
   );
   useStage((s) => {
     const c = center(rect);
     const cuts = [
-      { a: { x: rect.left - w * 0.1, y: rect.top - h * 0.02 }, b: { x: rect.left + w * 1.1, y: rect.top + h * 1.02 }, color: poster.red },
-      { a: { x: rect.left + w * 1.08, y: rect.top + h * 0.14 }, b: { x: rect.left - w * 0.08, y: rect.top + h * 0.86 }, color: FX_INK.cream },
+      { a: { x: rect.left - w * 0.2, y: rect.top - h * 0.1 }, b: { x: rect.left + w * 1.2, y: rect.top + h * 1.1 }, color: poster.red },
+      { a: { x: rect.left + w * 1.15, y: rect.top + h * 0.1 }, b: { x: rect.left - w * 0.15, y: rect.top + h * 0.9 }, color: FX_INK.hot },
     ];
-    cuts.forEach((cut, i) => s.at(at + 40 + i * 110, (stage) => stage.add(wall({ ...cut, alt: FX_INK.cream, h: w * 0.8, life: 420 }))));
+    cuts.forEach((cut, i) => s.at(at + i * 110, (stage) => {
+      stage.add(slash({ ...cut }));
+      stage.add(wall({ ...cut, h: w * 0.6, life: 420, delay: 50 }));
+      stage.shake(0.3);
+    }));
     [Math.atan2(h, w), Math.atan2(h * 0.8, -w)].forEach((along, i) => s.at(at + 70 + i * 110, (stage) => {
-      stage.add(sparks({ at: c, seed: seed + 41 + i, count: 7, color: i ? FX_INK.cream : poster.red, dir: along, spread: 0.5, speed: [260, 560], lift: [80, 300], density: stage.density }));
+      stage.add(sparks({ at: c, seed: seed + 41 + i, count: 9, color: i ? FX_INK.hot : poster.red, dir: along, spread: 0.5, speed: [300, 640], lift: [80, 300], density: stage.density }));
       stage.add(chads({ at: c, seed: seed + 51 + i, count: 4, colors: [poster.frame, poster.red], dir: along, spread: 0.8, speed: [120, 300], density: stage.density }));
     }));
   });
   return (
     <Fixed rect={rect} z={z}>
-      <svg width={w} height={h} style={{ position: 'absolute', inset: 0, overflow: 'visible', filter: 'drop-shadow(0 5px 3px rgba(0, 0, 0, 0.35))' }}>
-        {stroke(d1, poster.ink, 10, at)}
-        {stroke(d1, poster.red, 6, at)}
-        {stroke(d2, poster.ink, 6, at + 110)}
-        {stroke(d2, FX_INK.cream, 3, at + 110)}
+      <svg width={w} height={h} style={{ position: 'absolute', inset: 0, overflow: 'visible', filter: calm ? undefined : `drop-shadow(0 0 4px ${poster.red}) drop-shadow(0 0 12px ${poster.red})` }}>
+        {stroke(d1, poster.red, 7, at)}
+        {stroke(d1, '#ffffff', 2.6, at)}
+        {stroke(d2, FX_INK.hot, 5, at + 110)}
+        {stroke(d2, '#ffffff', 2, at + 110)}
       </svg>
     </Fixed>
   );

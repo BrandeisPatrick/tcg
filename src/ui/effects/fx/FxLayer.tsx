@@ -24,7 +24,9 @@ import { FxImpulseBus, FxImpulseContext, type FxImpulse, hitStrength } from './F
 import { type Pt, type Rect, angleOf, center, dist, restRect } from './geometry';
 import { AoeWave, Bolt, DrainStream, FxCardContext, LightningArc } from './primitives';
 import { HitImpact, VolleyShot } from './hits';
-import { useStageEngine } from './stage/FxStage';
+import { OnFxLayer, useStage, useStageEngine } from './stage/FxStage';
+import { useFxCalm } from './FxMotionContext';
+import { lightOver } from './stage/camera';
 import {
   CastFlare, EquipGlint, HealGlow, ImmuneStamp, LevelUpBurst, ReviveRays, ShieldDeflect, StatusStamp,
   castInk, castLabel,
@@ -69,7 +71,8 @@ export function FxLayer({ batch, batchKey, slotRefs, action = null }: FxLayerPro
     const tiles = new Map<string, HTMLElement>();
     for (const [iid, el] of slotRefs) {
       if (!document.body.contains(el)) continue;
-      rects.set(iid, restRect(el));
+      const rect = restRect(el);
+      rects.set(iid, stage ? stage.steady(rect) : rect);
       tiles.set(iid, el);
     }
     const table = tableCenter(rects);
@@ -84,7 +87,8 @@ export function FxLayer({ batch, batchKey, slotRefs, action = null }: FxLayerPro
 
   useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
 
-  return <>{live.map((b) => <FxBatch key={b.key} live={b} />)}</>;
+  // On the FX layer, so every print moves with the table when the camera shakes.
+  return <OnFxLayer>{live.map((b) => <FxBatch key={b.key} live={b} />)}</OnFxLayer>;
 }
 
 /** A shot's ink by whose it is: yours gold, the rival's sapphire, the Mid-Boss's
@@ -110,6 +114,16 @@ export function tableCenter(rects: Map<string, Rect>): Pt | null {
     r = Math.max(r, q.left + q.width); b = Math.max(b, q.top + q.height);
   }
   return { x: (l + r) / 2, y: (t + b) / 2 };
+}
+
+/** How far a batch dims the scene: an ultimate takes the room, a skill or a
+ *  spell most of it, a stray hit a little; a batch nobody is struck or cast
+ *  in — a status settling, a heal, a level gained — none. */
+function dimFor(timeline: FxTimeline): number {
+  const cast = timeline.cast?.castKind;
+  if (cast === 'ult') return 0.62;
+  if (cast === 'skill' || cast === 'spell') return 0.5;
+  return timeline.items.some((i) => i.ev.kind === 'hit' && i.ev.amount > 0) ? 0.34 : 0;
 }
 
 /** How fast a shockwave's bob travels from card to card, px/s. */
@@ -154,6 +168,44 @@ function FxBatch({ live }: { live: LiveBatch }) {
   const cast = timeline.cast;
   const statusIndex = new Map<string, number>();
   const hitIndex = new Map<string, number>();
+
+  // The scene: the board dims round the cards the batch concerns, and the
+  // camera takes each blow — it shakes and punches in, and at a heavy one the
+  // world hangs still for a few frames first.
+  const stage = useStageEngine();
+  const calm = useFxCalm();
+  useEffect(() => {
+    const dim = dimFor(timeline);
+    if (!stage || dim <= 0) return;
+    const lit = new Set<string>();
+    for (const it of timeline.items) {
+      const e = it.ev;
+      if ('iid' in e && e.iid) lit.add(e.iid);
+      if (e.kind === 'hit' && e.source) lit.add(e.source.iid);
+    }
+    const lights = [...lit].map((iid) => rects.get(iid)).filter((r): r is Rect => !!r).map(lightOver);
+    if (!lights.length) return;
+    // A card played from the hand is being shown mid-screen first: the light
+    // stays up on it, and comes down as the card gives way to what it does.
+    // (An ultimate's name plate is dropped over a room already going dark.)
+    const shown = timeline.cast && (timeline.cast.castKind === 'spell' || timeline.cast.castKind === 'equip');
+    const from = shown ? Math.max(0, FX_TIMING.cardLead - 140) : 0;
+    const t = setTimeout(() => stage.spot(lights, calm ? dim * 0.6 : dim, Math.max(300, timeline.total - from - 260)), from);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, timeline, rects]);
+  useStage((s) => {
+    for (const it of timeline.items) {
+      const ev = it.ev;
+      if (ev.kind !== 'hit' || ev.amount <= 0) continue;
+      const strength = hitStrength(ev.amount);
+      s.at(it.at, (st) => {
+        st.shake(ev.ko ? 0.75 : strength * 0.6);
+        if (strength >= 0.75) st.hold(ev.ko ? 60 : 40);
+      });
+      if (ev.ko) s.at(it.at + FX_TIMING.koBreak, (st) => { st.shake(1); st.hold(70); });
+    }
+  });
 
   // The tiles take their part at the beats: HeroSlot listens on the impulse
   // bus and moves the card (see FxImpulse).

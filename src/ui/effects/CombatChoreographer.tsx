@@ -6,13 +6,14 @@ import { TYPE, fonts } from '../tokens';
 import { poster, chamfer, clipBoth } from '../poster';
 import { GunBurst, KoShatter, KoSticker } from './fx/hits';
 import { ShieldDeflect } from './fx/support';
-import { Fixed, FxCardContext, Gunfire, Numeral, Wash, numeralSize } from './fx/primitives';
+import { Fixed, FxCardContext, Gunfire, ImpactFlash, Numeral, Wash, numeralSize } from './fx/primitives';
 import { FX_TIMING, NUMERAL_INK } from './fx/fxCatalog';
 import { FxImpulseContext, type FxImpulse, hitStrength } from './fx/FxImpulse';
 import { useFxCalm } from './fx/FxMotionContext';
 import { quake, tableCenter } from './fx/FxLayer';
+import { lightOver } from './fx/stage/camera';
 import { type Rect, center, edgePoint, restRect } from './fx/geometry';
-import { useStageEngine } from './fx/stage/FxStage';
+import { OnFxLayer, useStage, useStageEngine } from './fx/stage/FxStage';
 
 /**
  * Animated walk-through of the turn's attack, from its forecast (`forecastAttack`).
@@ -117,6 +118,7 @@ export function CombatChoreographer({ plan, me, slotRefs, onComplete, stepDurati
 
   function skip() {
     skippedRef.current = true;
+    stage?.unspot();
     setDone(true);
     onCompleteRef.current();
   }
@@ -129,12 +131,20 @@ export function CombatChoreographer({ plan, me, slotRefs, onComplete, stepDurati
     const step = plan.steps[beatIndex];
     if (!step) return null;
     const rects = new Map<string, Rect>();
-    for (const [iid, el] of slotRefs) if (document.body.contains(el)) rects.set(iid, restRect(el));
+    for (const [iid, el] of slotRefs) {
+      if (!document.body.contains(el)) continue;
+      const rect = restRect(el);
+      rects.set(iid, stage ? stage.steady(rect) : rect);
+    }
     const table = tableCenter(rects);
     if (table) stage?.lookAt(table);
     const attackerRect = rects.get(step.attackerIid) ?? null;
     const targetRect = rects.get(step.targetIid) ?? null;
     if (step.predictedKO && targetRect) fallen.current.set(step.targetIid, { rect: targetRect, beat: beatIndex });
+    // The scene dims round the two of them for the beat: the gunfire is
+    // light, and reads as light against the dark.
+    const lights = [attackerRect, targetRect].filter((r): r is Rect => !!r).map(lightOver);
+    if (lights.length) stage?.spot(lights, 0.55, stepDuration - 180);
     return {
       step,
       index: beatIndex,
@@ -143,29 +153,16 @@ export function CombatChoreographer({ plan, me, slotRefs, onComplete, stepDurati
       targetTile: slotRefs.get(step.targetIid) ?? null,
       rects,
     };
-  }, [beatIndex, plan.steps, slotRefs, done, stage]);
+  }, [beatIndex, plan.steps, slotRefs, done, stage, stepDuration]);
 
   const { impactDelay } = beatTiming(stepDuration);
 
+  // On the FX layer, so every print moves with the table when the camera
+  // shakes. (The scene's dimming is the stage's: see the beat above.)
   return (
-    <>
+    <OnFxLayer>
       {!done && beat && (
         <>
-          {/* Dim backdrop to focus attention; keeps the sheet readable but mutes
-              the hand. 14% is enough — the gunfire and stickers carry the
-              "combat in focus" weight. */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.15 }}
-            style={{
-              position: 'fixed', inset: 0,
-              background: 'rgba(0,0,0,0.14)',
-              pointerEvents: 'none',
-              zIndex: 70,
-            }}
-          />
-
           <AttackBeat key={beatIndex} beat={beat} mine={plan.attackerId === me} stepDuration={stepDuration} />
 
           {/* Skip button — a chamfered paper plate on the free paper beside
@@ -179,6 +176,7 @@ export function CombatChoreographer({ plan, me, slotRefs, onComplete, stepDurati
               position: 'fixed',
               ...skipSeat(),
               zIndex: 90,
+              pointerEvents: 'auto',
               padding: '8px 16px',
               background: poster.paper,
               color: poster.ink,
@@ -217,7 +215,7 @@ export function CombatChoreographer({ plan, me, slotRefs, onComplete, stepDurati
           }}
         />
       ))}
-    </>
+    </OnFxLayer>
   );
 }
 
@@ -263,6 +261,22 @@ const AttackBeat = memo(function AttackBeat({ beat, mine, stepDuration }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bus, step]);
 
+  // The camera takes it too: a tremor with every round that leaves, a shake
+  // when they land, and on a kill the world hangs a moment as the card breaks.
+  useStage((s) => {
+    for (let i = 0; i < 3; i++) s.at(projectileDelay + i * roundGap, (st) => st.shake(0.14));
+    if (step.finalDamage > 0) {
+      const strength = hitStrength(step.finalDamage);
+      s.at(impactDelay, (st) => {
+        st.shake(step.predictedKO ? 0.75 : strength * 0.6);
+        if (strength >= 0.75) st.hold(step.predictedKO ? 60 : 40);
+      });
+    } else if (step.shieldAbsorbed > 0) {
+      s.at(impactDelay, (st) => st.shake(0.3));
+    }
+    if (step.predictedKO) s.at(impactDelay + FX_TIMING.koBreak, (st) => { st.shake(1); st.hold(70); });
+  });
+
   // Nothing is drawn without both tiles measured: the rounds need a muzzle
   // to leave and a card to land on.
   if (!attackerRect || !targetRect) return null;
@@ -307,6 +321,7 @@ const AttackBeat = memo(function AttackBeat({ beat, mine, stepDuration }: {
             the far side, and on a lethal blow the card itself breaks. */}
         {step.finalDamage > 0 && (
           <>
+            <ImpactFlash rect={targetRect} at={impactDelay} peak={step.predictedKO ? 1 : 0.85} />
             <GunBurst rect={targetRect} amount={step.finalDamage} at={impactDelay} hold={persist} seed={seed} from={attackerC} ownerInk={attackerInk} volley={false} />
             {step.predictedKO && (
               <>

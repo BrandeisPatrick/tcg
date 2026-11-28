@@ -133,5 +133,9 @@ export const FX_INK = {
   lightning: '#e6ecff',
   /** A bolt of lightning's body, under its white core: it has to read on the cream sheet. */
   bolt: '#7fa6ff',
-  smoke: 'rgba(120, 112, 100, 0.55)',
+  /** Metal struck by a round: the orange of its sparks and of a hole's hot rim. */
+  hot: '#ff9a3c',
+  smoke: 'rgba(150, 142, 128, 0.42)',
+  /** Gun smoke: thin and pale, so it never reads as a smudge on the sheet. */
+  haze: 'rgba(168, 160, 146, 0.3)',
 } as const;

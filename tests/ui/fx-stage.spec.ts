@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   CAMERA_HEIGHT, CAMERA_SEAT, LIGHT, LIGHT_DIR, type Bolt, type Camera, type Lightning, type Orb, type Particle, type Ring,
-  EASY_FRAME, MAX_STEP, STALL, advance, createWorld, particle, project, quadAt, relief, seatCamera, shadowOf, step, strained,
+  EASY_FRAME, MAX_STEP, STALL, advance, createWorld, overworked, particle, project, quadAt, relief, seatCamera, shadowOf, step, strained,
 } from '@/ui/effects/fx/stage/sim';
 import {
   bolt, castCharge, chads, dome, drops, gunImpact, healRise, helix, koBlast, lightning, muzzleBlast, orb, pillar, pureTear, ring,
@@ -238,6 +238,20 @@ describe('stage pacing', () => {
     // A freak frame cannot hold the stage down for long.
     expect(strained(EASY_FRAME, 5000)).toBeLessThan(40);
   });
+
+  it('gives up its extra pixels only after a run of slow frames, well after it has begun to thin', () => {
+    expect(overworked(EASY_FRAME)).toBe(false);
+    expect(overworked(25)).toBe(false);
+    // Thinning starts first…
+    expect(relief(28)).toBeLessThan(1);
+    expect(overworked(28)).toBe(false);
+    // …one bad frame is not a run…
+    expect(overworked(strained(EASY_FRAME, 80))).toBe(false);
+    // …a few 20-a-second frames in a row are.
+    let strain = EASY_FRAME;
+    for (let i = 0; i < 6; i++) strain = strained(strain, 50);
+    expect(overworked(strain)).toBe(true);
+  });
 });
 
 describe('stage emitters', () => {
@@ -297,11 +311,14 @@ describe('stage emitters', () => {
     expect(kinds(ko)).toEqual(new Set(['flash', 'dome', 'pillar', 'ring', 'scrap', 'spark', 'puff']));
   });
 
-  it('a pure tear stands a curtain of light in the rip; a Shield flares its dome', () => {
+  it('a pure hit slashes the card and stands a curtain of light in the cut; a Shield flares its dome', () => {
     const tear = pureTear({ a: { x: 100, y: 300 }, b: { x: 260, y: 300 }, seed: 4 });
-    expect(kinds(tear)).toEqual(new Set(['wall', 'flash', 'shard', 'spark']));
+    expect(kinds(tear)).toEqual(new Set(['tracer', 'wall', 'flash', 'shard', 'spark']));
     const sheet = tear.find((e) => e.t === 'wall')!;
     expect(sheet).toMatchObject({ a: { x: 100, y: 300 }, b: { x: 260, y: 300 } });
+    // The slash crosses the whole cut before the curtain stands up in it.
+    expect(tear.filter((e) => e.t === 'tracer')).toHaveLength(2);
+    expect(sheet.delay).toBeGreaterThan(0);
     expect(kinds(shieldSkid({ at, r: 70, seed: 2 }))).toEqual(new Set(['flash', 'dome', 'ring', 'spark']));
     expect(kinds(shieldSkid({ at, r: 70, seed: 2, broken: true }))).toEqual(new Set(['flash', 'dome', 'ring', 'spark', 'shard']));
   });

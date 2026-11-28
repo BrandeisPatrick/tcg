@@ -271,7 +271,7 @@ export function tracers(o: { from: Pt; to: Pt; color: string; seed: number; roun
     const off = (rng() - 0.5) * 2 * spread;
     return {
       t: 'tracer' as const, a: o.from, b: { x: o.to.x + nx * off, y: o.to.y + ny * off },
-      z: 22, len: clamp(d * 0.45, 30, 90), width: 5, color: o.color, alt: FX_INK.cream,
+      z: 22, len: clamp(d * 0.6, 40, 150), width: 7, color: o.color, alt: FX_INK.cream,
       age: 0, life: o.dur * MS, delay: i * o.gap * MS,
     };
   });
@@ -291,9 +291,9 @@ export function muzzleBlast(o: { at: Pt; dir: number; ink: string; seed: number;
   const side = o.dir + Math.PI / 2;
   for (let i = 0; i < o.rounds; i++) {
     const delay = i * o.gap;
-    out.push(...flash({ at: off(o.at, o.dir, 6), r: 22, color: o.ink, spikes: 6, seed: o.seed + i, z: 22, life: 150, delay, rot: o.dir, lance: 1.5 }));
+    out.push(...flash({ at: off(o.at, o.dir, 6), r: 28, color: o.ink, spikes: 6, seed: o.seed + i, z: 22, life: 150, delay, rot: o.dir, lance: 1.5 }));
     out.push(...sparks({ at: o.at, seed: o.seed + 31 * i + 3, count: 2, color: o.ink, dir: o.dir, spread: 0.7, speed: [220, 460], lift: [60, 200], density: o.density, delay }));
-    out.push(...puffs({ at: off(o.at, o.dir, 8), seed: o.seed + 17 * i + 5, count: 2, dir: o.dir, spread: 1, speed: [40, 110], size: [8, 14], density: o.density, delay: delay + 20 }));
+    out.push(...puffs({ at: off(o.at, o.dir, 8), seed: o.seed + 17 * i + 5, count: 1, dir: o.dir, spread: 1, speed: [40, 110], size: [7, 11], color: FX_INK.haze, density: o.density, delay: delay + 20 }));
     // The casing spins out to the shooter's side and a little back.
     const v = 110 + rng() * 70;
     const back = 30 + rng() * 50;
@@ -314,8 +314,8 @@ export function muzzleBlast(o: { at: Pt; dir: number; ink: string; seed: number;
 export function gunImpact(o: { at: Pt; dir: number; seed: number; power?: number; density?: number }): Ent[] {
   const p = o.power ?? 0.5;
   return [
-    ...flash({ at: o.at, r: 10 + 5 * p, color: FX_INK.bullet, spikes: 6, seed: o.seed, z: 8 }),
-    ...sparks({ at: o.at, seed: o.seed + 1, count: 4 + 3 * p, color: FX_INK.bullet, alt: FX_INK.gold, dir: o.dir, spread: 2, speed: [120, 380], density: o.density }),
+    ...flash({ at: o.at, r: 15 + 9 * p, color: FX_INK.hot, spikes: 6, seed: o.seed, z: 8 }),
+    ...sparks({ at: o.at, seed: o.seed + 1, count: 7 + 5 * p, color: FX_INK.hot, alt: FX_INK.gold, dir: o.dir, spread: 2.2, speed: [160, 540], density: o.density }),
     ...chads({ at: o.at, seed: o.seed + 2, count: 3, colors: [poster.frame, FX_INK.bullet, poster.paperBand], dir: o.dir, density: o.density }),
     ...puffs({ at: o.at, seed: o.seed + 3, count: 1, size: [9, 14], density: o.density }),
   ];
@@ -338,23 +338,37 @@ export function spiritBurst(o: { at: Pt; r: number; ink: string; seed: number; b
   ];
 }
 
-/** Pure damage tears the print from `a` to `b`: a curtain of light stands in
- *  the rip, glass is thrown off either side of it, sparks race along it. */
+/** A slash of light from `a` to `b`: one fat streak the length of the cut and
+ *  a thinner, whiter one chasing it. */
+export function slash(o: { a: Pt; b: Pt; color: string; delay?: number }): Ent[] {
+  const len = dist(o.a, o.b);
+  const delay = (o.delay ?? 0) * MS;
+  return [
+    { t: 'tracer', a: o.a, b: o.b, z: 14, len: len * 0.9, width: 9, color: o.color, alt: FX_INK.cream, age: 0, life: 0.13, delay },
+    { t: 'tracer', a: o.a, b: o.b, z: 14, len: len * 0.6, width: 5, color: FX_INK.cream, alt: FX_INK.cream, age: 0, life: 0.15, delay: delay + 0.035 },
+  ];
+}
+
+/** Pure damage cuts the print from `a` to `b`: a slash of light crosses it,
+ *  a curtain of light stands in the cut, glass is thrown off either side of
+ *  it and sparks race along it. */
 export function pureTear(o: { a: Pt; b: Pt; seed: number; density?: number }): Ent[] {
   const rng = seeded(o.seed);
   const along = Math.atan2(o.b.y - o.a.y, o.b.x - o.a.x);
   const mid = { x: (o.a.x + o.b.x) / 2, y: (o.a.y + o.b.y) / 2 };
+  const len = dist(o.a, o.b);
   const out: Ent[] = [
-    ...wall({ a: o.a, b: o.b, h: dist(o.a, o.b) * 0.75, color: FX_INK.pure, life: 460 }),
-    ...flash({ at: mid, r: 14, color: FX_INK.pure, spikes: 4, seed: o.seed, z: 10, rot: along }),
+    ...slash({ a: o.a, b: o.b, color: FX_INK.pure }),
+    ...wall({ a: o.a, b: o.b, h: len * 0.6, color: FX_INK.pure, life: 520, delay: 60 }),
+    ...flash({ at: mid, r: 22, color: FX_INK.pure, spikes: 4, seed: o.seed, z: 10, rot: along, delay: 50, life: 220 }),
   ];
   for (let i = 0; i < count(9, o.density); i++) {
     const t = rng();
     const at = { x: o.a.x + (o.b.x - o.a.x) * t, y: o.a.y + (o.b.y - o.a.y) * t };
-    out.push(...shards({ at, seed: o.seed + 7 * i + 1, count: 1, color: FX_INK.pure, dir: along + (rng() > 0.5 ? 1 : -1) * Math.PI / 2, spread: 0.9, speed: [60, 220], size: [4.5, 8], delay: t * 90 }));
+    out.push(...shards({ at, seed: o.seed + 7 * i + 1, count: 1, color: FX_INK.pure, dir: along + (rng() > 0.5 ? 1 : -1) * Math.PI / 2, spread: 0.9, speed: [60, 220], size: [4.5, 8], delay: 40 + t * 90 }));
   }
-  out.push(...sparks({ at: mid, seed: o.seed + 91, count: 3, color: FX_INK.cream, alt: FX_INK.pure, dir: along, spread: 0.3, speed: [240, 520], lift: [60, 200], density: o.density }));
-  out.push(...sparks({ at: mid, seed: o.seed + 92, count: 3, color: FX_INK.cream, alt: FX_INK.pure, dir: along + Math.PI, spread: 0.3, speed: [240, 520], lift: [60, 200], density: o.density }));
+  out.push(...sparks({ at: mid, seed: o.seed + 91, count: 6, color: FX_INK.pure, dir: along, spread: 0.5, speed: [300, 640], lift: [60, 220], density: o.density, delay: 60 }));
+  out.push(...sparks({ at: mid, seed: o.seed + 92, count: 4, color: FX_INK.pure, dir: along + Math.PI, spread: 0.5, speed: [240, 520], lift: [60, 200], density: o.density, delay: 60 }));
   return out;
 }
 

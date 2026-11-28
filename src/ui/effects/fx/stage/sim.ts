@@ -400,6 +400,13 @@ export function strained(strain: number, frameMs: number): number {
   return strain + (Math.min(frameMs, 120) - strain) * 0.2;
 }
 
+/** The frames have been slow for long enough that thinning the bursts is not
+ *  enough: the stage should draw fewer pixels (FxStage drops its canvas to one
+ *  backing pixel per CSS pixel). About 30 frames a second, held. */
+export function overworked(strain: number): boolean {
+  return strain > 31;
+}
+
 /** The share of a burst to throw at this strain: all of it while the frames
  *  come in time, thinning as they slip, down to under half at 20 a second. */
 export function relief(strain: number): number {

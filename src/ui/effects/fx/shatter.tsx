@@ -278,8 +278,10 @@ export function ShatterPieces({ rect, source, at, seed, crack = 180, hold = 1200
  *  to right, in the card's own pixels. Both halves are the card itself: they
  *  part, each curling up off the table along its torn edge, hang open over a
  *  dark gap for `open` ms, and close again. */
-export function TearHalves({ rect, source, line, at, open = 460, z = 79 }: {
+export function TearHalves({ rect, source, line, at, open = 460, z = 79, glow }: {
   rect: Rect; source?: HTMLElement | null; line: Pt[]; at: number; open?: number; z?: number;
+  /** The light coming up through the cut; dark without one. */
+  glow?: string;
 }) {
   const calm = useFxCalm();
   const mount = useCallback((node: HTMLDivElement | null) => {
@@ -301,7 +303,12 @@ export function TearHalves({ rect, source, line, at, open = 460, z = 79 }: {
           initial={{ opacity: 0 }}
           animate={{ opacity: [0, 1, 1, 0] }}
           transition={{ ...tr, times: [0, 0.02, 0.96, 1], ease: 'linear' }}
-          style={{ position: 'absolute', inset: 0, background: '#0b0908' }}
+          style={{
+            position: 'absolute', inset: 0,
+            background: glow
+              ? `radial-gradient(ellipse 85% 26% at 50% ${(line[Math.floor(line.length / 2)].y).toFixed(0)}px, #ffffff, ${glow} 45%, #06100f 100%)`
+              : '#0b0908',
+          }}
         />
       </Fixed>
       <Fixed rect={rect} z={z}>

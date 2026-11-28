@@ -5,9 +5,10 @@
  *   idiom and clipped to (or pinned on) a card's rect. They are framer-motion
  *   driven DOM, and they carry the story of a hit on their own. Stickers and
  *   numerals come down from above the table: they slam onto the card rather
- *   than fade in. The amount is a block of type with a real depth, standing
- *   tilted over the card with its shadow on the print; a sticker is a plate
- *   with a bevel.
+ *   than fade in. The amount punches out of the card the way a game calls a
+ *   hit — white-hot digits with a heavy edge and the colour glowing round
+ *   them; a sticker is a plate with a bevel; a struck card goes white for a
+ *   blink.
  *
  *   In the air — bolts, gunfire, lightning, lifesteal, shockwaves. These
  *   render nothing themselves: they book entities on the FX stage (stage/),
@@ -95,6 +96,22 @@ export function Wash({ color, peak = 0.6, at = 0, dur = 900, radial = false, hol
           : color,
       }}
     />
+  );
+}
+
+/** The instant a blow lands, the card it lands on goes white — for the blink
+ *  a struck thing takes to show it was struck. Nothing under calm motion. */
+export function ImpactFlash({ rect, at = 0, peak = 0.88, z = 81 }: { rect: Rect; at?: number; peak?: number; z?: number }) {
+  if (useFxCalm()) return null;
+  return (
+    <Fixed rect={rect} clip z={z}>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: [0, peak, peak * 0.5, 0] }}
+        transition={{ duration: 0.2, delay: sec(at), times: [0, 0.14, 0.45, 1], ease: 'linear' }}
+        style={{ position: 'absolute', inset: 0, background: '#ffffff' }}
+      />
+    </Fixed>
   );
 }
 
@@ -211,9 +228,6 @@ export function Stamp({ text, at = 0, dur = 900, sticker = poster.ink, ink = pos
   );
 }
 
-/** Type size for the amount on a card of this width. */
-export const numeralSize = (rect: Rect) => clamp(Math.round(rect.width * 0.2), 19, 42);
-
 /** `hex` moved toward black by `f` (0..1) — the shaded side of a block of type. */
 function shadeHex(hex: string, f: number): string {
   const m = /^#([0-9a-f]{6})$/i.exec(hex);
@@ -223,22 +237,33 @@ function shadeHex(hex: string, f: number): string {
   return `rgb(${ch((n >> 16) & 255)}, ${ch((n >> 8) & 255)}, ${ch(n & 255)})`;
 }
 
+/** `hex` moved toward white by `f` (0..1) — the hot top of a numeral's face. */
+function tintHex(hex: string, f: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const ch = (v: number) => Math.round(v + (255 - v) * f);
+  return `rgb(${ch((n >> 16) & 255)}, ${ch((n >> 8) & 255)}, ${ch(n & 255)})`;
+}
+
 /** An outline of `color`, `k` px wide, as a text-shadow. */
 const outline = (k: number, color: string) => [
   `${-k}px ${-k}px 0 ${color}`, `${k}px ${-k}px 0 ${color}`, `${-k}px ${k}px 0 ${color}`, `${k}px ${k}px 0 ${color}`,
   `0 ${-k}px 0 ${color}`, `0 ${k}px 0 ${color}`, `${-k}px 0 0 ${color}`, `${k}px 0 0 ${color}`,
 ].join(', ');
 
-/** How many slices a numeral's depth is cut into. */
-const NUMERAL_SLICES = 7;
+/** Type size for the amount on a card of this width. */
+export const numeralSize = (rect: Rect) => clamp(Math.round(rect.width * 0.27), 24, 58);
 
-/** The amount, at the impact — stencil digits cut as a block with a real
- *  depth: the face in the effect's ink with a paper keyline, its sides the
- *  same ink in shade, an ink keyline round the back. The block falls onto the
- *  card from the viewer's side, tumbling, bounces once and comes to rest
- *  tilted over the print — its sides showing, its shadow on the card under
- *  it — then lifts away. `index` fans several numerals on one card apart.
- *  Reads on any art; under reduced motion it is flat and only pops. */
+/** How deep the amount stands off the card, in steps of its own drop. */
+const NUMERAL_DEPTH = 3;
+
+/** The amount, at the impact — the way a game calls a hit: big stencil digits
+ *  with a white-hot top cooling to the effect's ink, a heavy dark edge, a
+ *  little depth under them and the colour glowing round them. They punch out
+ *  of the card past their size, snap back, shiver, then lift away. `index`
+ *  fans several numerals on one card apart. Reads on any art and through any
+ *  bloom; under reduced motion it is flat and only pops. */
 export function Numeral({ text, ink, at = 0, dur = 900, size = 28, top = '30%', index = 0, drift = 24 }: {
   text: string; ink: string; at?: number; dur?: number; size?: number; top?: string; index?: number; drift?: number;
 }) {
@@ -265,50 +290,38 @@ export function Numeral({ text, ink, at = 0, dur = 900, size = 28, top = '30%', 
       </div>
     );
   }
-  const depth = Math.max(5, size * 0.3);
-  const step = depth / NUMERAL_SLICES;
-  const times = [0, 0.1, 0.19, 0.72, 1];
-  const tr = { duration: sec(dur), delay, times, ease: EASE_OUT };
+  const edge = Math.max(3, size * 0.16);
+  const drop = Math.max(1.2, size * 0.04);
+  const copy: CSSProperties = { position: 'absolute', inset: 0 };
   return (
     <div style={{ position: 'absolute', left: `calc(50% + ${dx}px)`, top, transform: 'translate(-50%, -50%)' }}>
       <motion.div
-        initial={{ opacity: 0, scale: 2.5, y: -10 }}
-        animate={{ opacity: [0, 1, 1, 1, 0], scale: [2.5, 0.86, 1.12, 1, 1.08], y: [-10, 3, -4, -drift * 0.55, -drift * 1.3] }}
-        transition={tr}
-        style={{ ...type, position: 'relative', perspective: 340 }}
+        initial={{ opacity: 0, scale: 0.2, y: 8, rotate: -12 }}
+        animate={{
+          opacity: [0, 1, 1, 1, 1, 0],
+          scale: [0.2, 1.55, 0.9, 1.06, 1, 1.06],
+          y: [8, -6, 1, -1, -drift * 0.5, -drift * 1.3],
+          rotate: [-12, 5, -3, 1, 0, 0],
+        }}
+        transition={{ duration: sec(dur), delay, times: [0, 0.09, 0.16, 0.23, 0.72, 1], ease: EASE_OUT }}
+        style={{ ...type, position: 'relative', filter: `drop-shadow(0 0 ${Math.round(size * 0.22)}px ${ink}) drop-shadow(0 ${Math.round(size * 0.14)}px ${Math.round(size * 0.1)}px rgba(0, 0, 0, 0.55))` }}
       >
-        {/* Its shadow on the card: far below and soft while the block is in
-            the air, tight under it as it lands, falling away as it lifts. */}
-        <motion.div
-          aria-hidden
-          initial={{ opacity: 0, x: size * 0.5, y: size * 0.9, scale: 0.8 }}
-          animate={{ opacity: [0, 0.3, 0.55, 0.5, 0], x: [size * 0.5, size * 0.1, size * 0.14, size * 0.16, size * 0.34], y: [size * 0.9, size * 0.16, size * 0.26, size * 0.3, size * 0.7] }}
-          transition={{ ...tr, scale: undefined }}
-          style={{ position: 'absolute', inset: 0, color: 'rgba(0, 0, 0, 0.9)', filter: `blur(${Math.max(1.5, size * 0.07)}px)` }}
-        >
-          {text}
-        </motion.div>
-        <motion.div
-          initial={{ rotateX: 62, rotateY: -34 }}
-          animate={{ rotateX: [62, -8, 24, 17, 26], rotateY: [-34, -8, -24, -20, -30] }}
-          transition={tr}
-          style={{ position: 'relative', transformStyle: 'preserve-3d' }}
-        >
-          {/* The block's depth: slices of the same type set back one behind
-              another, darker the further back. */}
-          {Array.from({ length: NUMERAL_SLICES }, (_, i) => {
-            const back = NUMERAL_SLICES - i;                    // furthest slice first
-            const side = shadeHex(ink, 0.34 + 0.3 * (back / NUMERAL_SLICES));
-            return (
-              <span key={i} aria-hidden style={{
-                position: 'absolute', inset: 0, color: side,
-                transform: `translateZ(${(-back * step).toFixed(2)}px)`,
-                textShadow: outline(k, back === NUMERAL_SLICES ? poster.ink : side),
-              }}>{text}</span>
-            );
-          })}
-          <span style={{ position: 'relative', display: 'block', color: ink, textShadow: outline(k, poster.paper) }}>{text}</span>
-        </motion.div>
+        <div style={{ position: 'relative', transform: 'skewX(-7deg)' }}>
+          {/* The dark edge, cut wide round the digits, and the depth under
+              them: the same edge set down a step at a time. */}
+          {Array.from({ length: NUMERAL_DEPTH + 1 }, (_, i) => (
+            <span key={i} aria-hidden style={{
+              ...copy, color: poster.ink, WebkitTextStroke: `${edge.toFixed(1)}px ${poster.ink}`,
+              transform: `translateY(${((NUMERAL_DEPTH - i) * drop).toFixed(1)}px)`,
+            }}>{text}</span>
+          ))}
+          {/* The face: white-hot at the top, the effect's ink below. */}
+          <span style={{
+            position: 'relative', display: 'block', color: 'transparent',
+            backgroundImage: `linear-gradient(180deg, #ffffff 8%, ${tintHex(ink, 0.45)} 42%, ${ink} 74%, ${shadeHex(ink, 0.25)} 100%)`,
+            WebkitBackgroundClip: 'text', backgroundClip: 'text',
+          }}>{text}</span>
+        </div>
       </motion.div>
     </div>
   );

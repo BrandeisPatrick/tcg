@@ -104,30 +104,60 @@ hands both to:
   and shaded face by face against the stage's lamp (`LIGHT_DIR`, the same light
   the shadows fall from), so a piece that tumbles shows its edge, then its
   back, and its faces brighten and darken as they turn. `stage/draw.ts` paints
-  it — stains and the hoops that hug the table, then shadows, then bodies from
-  the furthest to the nearest the lens — and gives everything else a volume
-  too: a shockwave is a hoop with a lit crest and a dark inner wall, a burst a
-  spray of blades thrown up off the table round a hot ball, smoke three lit
-  lobes, a projectile a lit ball in its own glow. `stage/emitters.ts` holds
-  the seeded bursts (sparks, paper chads, glass, embers, ink drops that leave
-  splats, brass casings, smoke, shockwaves, arcing bolts, tracers) and the
-  volumes — an **orb** (a sphere with hoops turning round it, cut where they
-  pass behind it), a **dome** (a hemisphere of force: the envelope of its level
-  circles, shaded like a ball), a **pillar** (a column of light), a **wall** (a
-  curtain of light standing on a line) and **lightning** (a jagged path through
-  the air that forks) — and the recipes built from them. FX components stay
-  declarative: they book cues with `useStage` ("sparks at the impact, the
-  shatter 300 ms later") and unmounting cancels what has not fired. The loop
-  runs only while something is alive and clears only what it drew. It keeps
-  the clock's time (`advance` in `sim.ts`): a slow frame moves the world as
-  far as the fast ones it stands for, in short steps, so a slow machine sees
-  fewer frames of a burst rather than a longer burst — were the world to slow
-  with the frames, what is in the air would stay there, the next burst would
-  land on it and the frames would slow further. (A gap of a quarter second or
-  more is a tab that slept: the world picks up where it left off.) And it
-  sheds its own load: the engine keeps a running mean of its frame times
-  (`strained`) and thins every new burst by `relief` of it while frames come
-  slowly — on top of the fixed thinning a small screen asks for.
+  it in two passes (Patrick, 2026-11-28, of the first 3D pass: "it still feels
+  really fake" — the goal is the look of a real TCG on a phone). First what is
+  solid: stains, the shadow of everything in the air, smoke and the debris.
+  Then the **light**, added onto itself (`globalCompositeOperation: lighter`),
+  so that where it piles up it burns white: a spark is a streak with a hot
+  head, an impact a bloom with rays and a flare across the lens, a shockwave a
+  soft ring of light, a projectile a comet. Light has no outline — the
+  poster's ink keylines are for the prints on the cards — and each big light
+  first darkens the sheet under it (`underLight`), or on cream paper it would
+  burn out to white and lose its colour. `stage/emitters.ts` holds the seeded
+  bursts (sparks, paper chads, glass, embers, ink drops that leave splats,
+  brass casings, smoke, shockwaves, arcing bolts, tracers, a slash) and the
+  volumes — an **orb** (a ball of plasma with comets racing round it on tilted
+  hoops, dimmer where a hoop passes the far side), a **dome** (a bubble of
+  force: the envelope of its level circles, bright at the limb), a **pillar**
+  (a column of light), a **wall** (a curtain of light standing on a line,
+  tallest in its middle) and **lightning** (a jagged path through the air that
+  forks) — and the recipes built from them. FX components stay declarative:
+  they book cues with `useStage` ("sparks at the impact, the shatter 300 ms
+  later") and unmounting cancels what has not fired. The loop runs only while
+  something is alive and clears only what it drew.
+
+  The stage is also the scene's **lighting and camera** (`stage/camera.ts`,
+  pure, pinned by `fx-camera.spec.ts`):
+  - `spot` dims the board for the length of a batch, or of an attack's beat,
+    but for a soft pool of light on each card it concerns (`lightOver`: an
+    ellipse through the card's corners). An ultimate takes most of the room,
+    a skill, a spell or an attack about half, a stray hit a third; a batch
+    with no cast and no hit (a status settling, a heal) none. A card played
+    from the hand keeps the light until its reveal mid-screen is over. It is
+    what lets the stage's light read as light.
+  - `shake` rattles the table and punches in on it — a tremor for each round
+    that leaves a gun, a shake for a hit by its damage, a hard one as a card
+    breaks; shakes add up, to a limit (`MAX_THROW`, `MAX_ZOOM`).
+  - `hold` stops the world for a few frames at the instant of a heavy blow:
+    what is in the air hangs there while the camera and the cards go on.
+
+  Everything the FX layer prints is mounted on one layer (`OnFxLayer`) that
+  the camera moves together with the table (`[data-sheet]`; the showroom marks
+  its band `data-fx-table`), so a print stays on its card through a shake, and
+  boxes measured mid-shake are put back to rest first (`steady`).
+
+  It keeps the clock's time (`advance` in `sim.ts`): a slow frame moves the
+  world as far as the fast ones it stands for, in short steps, so a slow
+  machine sees fewer frames of a burst rather than a longer burst — were the
+  world to slow with the frames, what is in the air would stay there, the next
+  burst would land on it and the frames would slow further. (A gap of a quarter
+  second or more is a tab that slept: the world picks up where it left off.)
+  And it sheds its own load, in two steps, from a running mean of its frame
+  times (`strained`): it thins every new burst by `relief` of it while frames
+  come slowly, and if they stay slow (`overworked`) it gives up the canvas's
+  extra pixels for good and draws at one backing pixel to the CSS pixel — the
+  stage is mostly glow, which is soft anyway, and the pixels are what a
+  machine without a fast canvas pays for (a small screen starts at 1.5).
 - `FxImpulseContext` (`FxImpulse.ts`) — how the cards move. The tiles are
   cards lying on a table, so at each beat the layer (and the combat
   choreographer, for basic swings) emits an impulse per card and the
@@ -143,10 +173,11 @@ hands both to:
   hole stays on the card as it tips.
 - `FxCalmContext` (`FxMotionContext.ts`) — calm motion, on when the system
   menu's reduced-motion setting or the OS preference is set. The stage books
-  nothing (so no orb, dome, column or lightning), rings render nothing, the
-  tiles do not move, stickers land without the slam and the amount is flat;
-  washes, stickers, plates and the numerals still tell the whole story on the
-  same beats.
+  nothing (so no orb, dome, column or lightning, no shake and no held frame),
+  rings render nothing, the tiles do not move, a struck card does not flash,
+  stickers land without the slam and the amount is flat; the scene still dims,
+  less, and washes, stickers, plates and the numerals still tell the whole
+  story on the same beats.
 
 The beat (`fxCatalog.ts` holds every number):
 
@@ -162,31 +193,32 @@ a volley (a swing at every enemy hero): the swings fire in order, 220 ms apart, 
 
 Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
 
-- **the amount** — every hit shows `−N` in stencil digits (a shade brighter
-  than its type's wash); heals show `+N`. The digits are a block with a real
-  depth (slices of the type set back one behind another in one 3D space): the
-  face in the effect's ink under a paper keyline, the sides the same ink in
-  shade. The block falls onto the card from the viewer's side, tumbling,
-  bounces once and rests tilted over the print with its shadow on the card,
-  then lifts away. Several hits on one card in a batch fan out and land a beat
-  apart so `−2` then `−3` never reads as `−23`. Under calm motion it is flat
-  and only pops.
+- **the amount** — every hit shows `−N`, heals `+N`, the way a game calls a
+  hit: big stencil digits with a white-hot top cooling to the type's ink, a
+  heavy dark edge, a little depth under them and the colour glowing round
+  them. They punch out of the card past their size, snap back, shiver, then
+  lift away. Several hits on one card in a batch fan out and land a beat apart
+  so `−2` then `−3` never reads as `−23`. Under calm motion it is flat and
+  only pops.
+- **the flash** — the instant a blow lands, the card it lands on goes white for
+  a blink (`ImpactFlash`), whatever struck it.
 - **stickers** — every sticker (status, tag, `Damaged`, `K.O.`) is a plate with
   a bevel, slammed down from above the table: large and tipped toward the
   viewer with its shadow far below, landing with a squash.
-- **bullet** — gunfire: per round a muzzle flash fanned forward along the
-  shot, smoke, a brass casing thrown clear that bounces on the table, and a
-  tracer with its shadow under it; craters punched into the print one by one —
-  the card pressed in round each, torn petals of it standing up and throwing
-  their shadows, the far wall of the hole showing the card's thickness — sparks
-  carrying on past them, chads of the card flung up.
-- **spirit** — a ball of the type ink swells out of the print with hoops
-  turning round it, a dome of force rolls off the card and a column of light
-  stands in it; a shockwave runs along the table, embers wind toward the
-  viewer, crystal is thrown clear. (Under calm motion the rune stands in.)
-- **pure** — the print is torn across: its two halves (clones of the live
-  tile, with the card's thickness) part and curl up over a dark gap, a curtain
-  of teal light stands in the rip, glass thrown off either side;
+- **bullet** — gunfire: per round a tongue of flame down the line of the
+  shot, a brass casing thrown clear that bounces on the table, and a tracer of
+  light; each round lands in a burst of orange-white with rays and a shower of
+  sparks, and leaves a crater in the print — pressed in round the hole, its
+  rim glowing hot and cooling, torn petals standing up — with chads of the
+  card flung up.
+- **spirit** — a ball of plasma in the type's ink swells out of the print with
+  comets racing round it, a bubble of force rolls off the card and a column of
+  light stands in it; a wave of light runs along the table, embers wind toward
+  the viewer, crystal is thrown clear. (Under calm motion the rune stands in.)
+- **pure** — a slash of light crosses the card and where it passed the card is
+  open: its two halves (clones of the live tile, with the card's thickness)
+  part and curl up over the light coming through the cut, a curtain of teal
+  light stands in it, glass thrown off either side;
   **Bleed** instead runs red down the print under a `BLEED` sticker and
   drips onto the paper, leaving splats.
 - **KO** — cracks race out from the impact, then the card itself breaks:
@@ -207,8 +239,9 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
 - **tags** — Djinn's Mark stacks ring the card, spin inward and detonate
   under an amber dome; Reverb's dashed hoops drop out of the air onto the
   card, closing as they come down; Naptime's letters float off before the
-  burst; Killing Blow slashes twice, a curtain of light standing in each cut
-  and sparks thrown along it; Ricochet arcs in gold; Tesla's lightning leaps
+  burst; Killing Blow is two slashes of light, each leaving its cut burning
+  with a curtain of light in it and sparks thrown along it; Ricochet arcs in
+  gold; Tesla's lightning leaps
   up off the table between the two cards and scorches where it grounds; a
   channel rolls a shockwave out with a low bolt to each target (Seven's storm
   brings lightning down out of the air onto each instead).
