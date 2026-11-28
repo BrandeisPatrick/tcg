@@ -74,7 +74,7 @@ interface TagInfo {
 }
 
 export const TAG_INFO: Record<FxTag, TagInfo> = {
-  djinns_mark:   { label: "Djinn's Mark",  ink: '#e6a861', lead: 460 },
+  djinns_mark:   { label: "Djinn's Mark",  ink: '#e6a861', lead: 640 },
   bleed:         { label: 'Bleed',         ink: poster.red, lead: 0 },
   reverb:        { label: 'Echo',          ink: palette.spirit, lead: 280 },
   naptime:       { label: 'Wakes',         ink: '#a0e6ff', lead: 360 },

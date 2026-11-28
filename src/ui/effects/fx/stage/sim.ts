@@ -142,6 +142,11 @@ export interface Decal extends Timed {
   color: string;
   seed: number;
   style?: 'splat' | 'scorch' | 'frost';
+  /** A splat: the way the drop was going when it struck, and how fast across
+   *  the table (0 a drip, 1 a fling) — a pool drawn out that way, its spatter
+   *  thrown ahead of it. */
+  angle?: number;
+  stretch?: number;
 }
 
 /** A projectile on a scripted arc: sideways bow (a quadratic through `c`)
@@ -241,18 +246,39 @@ export interface Lightning extends Timed {
   color: string; alt: string;
 }
 
-/** A ring of runes on the table, or hanging level over it: two circles with
- *  glyphs between them and a star inside, turning. It opens out, burns, and
- *  goes out. */
+/** Djinn's Mark, painted on the air — one of three things (`form`):
+ *
+ *   eye     the mark itself, as the game draws it: an eye under a heavy brow,
+ *           a four-point star for its pupil, a pointed tear below. It hangs at
+ *           (x, y, z), `r` its half-width; it may fly there (`move`), open its
+ *           lids over `open` seconds, and go off at `burst` — blaze, and be
+ *           carried up out of the card, swelling as it goes.
+ *   ring    an art-deco ring on the table (or level over it): two circles with
+ *           a sunburst of rays between them and stepped chevrons at its
+ *           quarters, turning. It opens out, burns, and goes out.
+ *   column  the djinn let out: a twisting column of sand and fire `h` high,
+ *           `r` wide at its foot and flaring above, its bands wound round it
+ *           and turning at `spin`.
+ */
 export interface Sigil extends Timed {
   t: 'sigil';
+  form?: 'ring' | 'eye' | 'column';
   x: number; y: number; z: number;
   r: number;
-  /** rad/s; the star turns the other way. */
+  /** rad/s: a ring's turning, a column's twist. */
   spin: number;
   color: string; alt: string;
-  /** 0..1 — which glyphs, and where the turning starts. */
+  /** 0..1 — where the turning starts, and how a column's bands lie. */
   seed: number;
+  /** eye: it hangs at (x, y, z) of `move` until `at` seconds into its life,
+   *  then flies to its own (x, y, z) over `dur`. */
+  move?: { x: number; y: number; z: number; at: number; dur: number };
+  /** eye: seconds its lids take to open (none: it blinks open at once). */
+  open?: number;
+  /** eye: seconds into its life at which it goes off. */
+  burst?: number;
+  /** column: its height, px. */
+  h?: number;
 }
 
 /** Dynamo's singularity hanging over the table: a globe of dark glass with
@@ -354,9 +380,13 @@ function stepParticle(p: Particle, dt: number, world: World, born: Ent[]): boole
   if (p.z <= 0 && p.vz < 0) {
     p.z = 0;
     if (p.kind === 'drop') {
+      // A splat drawn out the way the drop was going — a flung drop lands
+      // long and throws its spatter ahead; a drip lands round — that spreads
+      // a moment as a pool, and dries.
       born.push({
         t: 'decal', x: p.x, y: p.y, r: p.size * (1.7 + rand(world) * 1.3), color: p.color,
-        seed: rand(world), age: 0, life: 1.5, delay: 0,
+        seed: rand(world), age: 0, life: 2.2, delay: 0,
+        angle: Math.atan2(p.vy, p.vx), stretch: Math.min(1, Math.hypot(p.vx, p.vy) / 260),
       });
       return false;
     }

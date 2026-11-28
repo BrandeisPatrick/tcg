@@ -10,6 +10,8 @@
  *   singularity  Dynamo's globe of stars opened over the enemy line: it hangs
  *                there swallowing, lifts the cards toward it, and falls in on
  *                itself into the blast that is the damage
+ *   knife        Shiv's serrated knife, thrown flat and fast and spinning; it
+ *                stands in the card a moment, in the cut its Bleed runs from
  *
  * Keyed by the card a cast names (`CastFx.cardId`): a hero's for its skill
  * (every hero has one), an ultimate's own, an item's. Pure, so the timeline
@@ -34,7 +36,8 @@ export type Signature =
      *  time); none for a bomb that goes off as it lands. */
     arm?: number;
   }
-  | { kind: 'singularity'; color: string; hot: string };
+  | { kind: 'singularity'; color: string; hot: string }
+  | { kind: 'knife'; color: string; hot: string };
 
 /** How long Essence Bomb lies armed on its target before it bursts, ms. */
 export const ESSENCE_ARM = 280;
@@ -53,6 +56,8 @@ const SIGNATURES: Record<string, Signature> = {
   alchemical_fire: { kind: 'bomb', flavor: 'fire', color: '#8f45f5', hot: '#ffbdec', head: 'flask', shell: '#efbcb4' },
   // Dynamo — Singularity: what is in his dome, a night of amber stars.
   ult_dynamo: { kind: 'singularity', color: '#ffb347', hot: '#fff1c4' },
+  // Shiv — Serrated Knives: the knife itself, thrown.
+  hero_shiv: { kind: 'knife', color: '#ff7a3d', hot: '#ffe1c8' },
 };
 
 export function signatureOf(cast: CastFx | null | undefined): Signature | null {
@@ -77,6 +82,8 @@ export const AFTER_BLAST = 220;
 export function signatureLead(sig: Signature | null): number {
   if (!sig) return 0;
   if (sig.kind === 'singularity') return 1200;
+  // A thrown knife is as quick as a bolt.
+  if (sig.kind === 'knife') return 0;
   if (sig.arm) return 300 + sig.arm;
   return sig.flavor === 'vortex' ? 300 + VORTEX_PULL : 300;
 }

@@ -414,8 +414,8 @@ export function StatusStamp({ rect, ev, at, hold, index = 0 }: { rect: Rect; ev:
         {id === 'rabbit' && <RabbitPoof rect={rect} at={at} seed={ev.seq} />}
         {id === 'last_stand' && <ChargeRise rect={rect} at={at} hold={hold} seed={ev.seq} />}
       </Fixed>
-      {id === 'bleed' && <BleedGash rect={rect} at={at} hold={hold} seed={ev.seq} cuts={1} power={0.75} />}
-      {id === 'djinns_mark' && <DjinnMarkFlare rect={rect} at={at} seed={ev.seq} />}
+      {id === 'bleed' && <BleedGash rect={rect} at={at} hold={hold} seed={ev.seq} cuts={1} power={0.75} fresh />}
+      {id === 'djinns_mark' && <DjinnMarkFlare rect={rect} at={at} seed={ev.seq} stacks={ev.value} hold={hold * 0.85} />}
       <Fixed rect={rect} z={86}>
         {id === 'stun' && <StunStars rect={rect} at={at} hold={hold} />}
         {id === 'sleep' && <SleepLetters rect={rect} at={at} dur={hold} ink={TAG_INFO.naptime.ink} z={86} />}

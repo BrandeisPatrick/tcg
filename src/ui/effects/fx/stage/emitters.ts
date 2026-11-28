@@ -14,7 +14,7 @@
 import { poster } from '../../../poster';
 import { FX_INK } from '../fxCatalog';
 import { type Pt, clamp, dist, seeded } from '../geometry';
-import { type Bolt, type Ent, type Particle, particle } from './sim';
+import { type Bolt, type Ent, type Particle, type Sigil, particle } from './sim';
 
 type Range = [number, number];
 
@@ -118,6 +118,10 @@ export function embers(o: Burst & {
     });
   });
 }
+
+/** Blood: dark, so that it reads as blood on the cream sheet and not as the
+ *  poster's red ink. */
+export const BLOOD = '#9c1018';
 
 /** Beads of ink: each one leaves a splat where it lands. */
 export function drops(o: Burst & { color: string }): Ent[] {
@@ -414,13 +418,23 @@ export function pureTear(o: { a: Pt; b: Pt; seed: number; density?: number }): E
   return out;
 }
 
-/** Bleed: beads of red shaken off the card's lower edge onto the paper. */
-export function bleedSpill(o: { at: Pt; width: number; seed: number; count: number; density?: number }): Ent[] {
+/** Bleed: blood dripping off the card's lower edge onto the paper — heavy
+ *  drops let go one after another, falling short. Where the runs down the
+ *  print reach the edge (`xs`, a run's x each, its drips `gap` ms apart),
+ *  they drip from there; otherwise from anywhere along `width`. */
+export function bleedSpill(o: { at: Pt; width: number; seed: number; count: number; xs?: number[]; gap?: number; density?: number }): Ent[] {
   const rng = seeded(o.seed);
   const out: Ent[] = [];
-  for (let i = 0; i < count(o.count, o.density); i++) {
-    const at = { x: o.at.x + (rng() - 0.5) * o.width, y: o.at.y };
-    out.push(...drops({ at, seed: o.seed + 13 * i + 1, count: 1, color: poster.red, dir: Math.PI / 2, delay: i * 70, stagger: 60 }));
+  const n = count(o.count, o.density);
+  for (let i = 0; i < n; i++) {
+    const x = o.xs?.length ? o.xs[i % o.xs.length] + (rng() - 0.5) * 2 : o.at.x + (rng() - 0.5) * o.width;
+    const k = o.xs?.length ? Math.floor(i / o.xs.length) : i;
+    out.push(particle({
+      kind: 'drop', x, y: o.at.y, z: 4,
+      vx: (rng() - 0.5) * 12, vy: 20 + rng() * 30, vz: 10 + rng() * 30,
+      gravity: 1400, size: 2.6 + rng() * 1.4, color: BLOOD, alt: FX_INK.cream, shape: rng(),
+      delay: (k * (o.gap ?? 140) + rng() * 50) * MS, life: 1.2,
+    }));
   }
   return out;
 }
@@ -588,11 +602,18 @@ export function stampDust(o: { at: Pt; width: number; seed: number; density?: nu
  *  the air rather than from the paper. */
 const raised = (ents: Ent[], z: number): Ent[] => ents.map((e) => (e.t === 'particle' ? { ...e, z: e.z + z } : e));
 
-/** A ring of runes on the table (or level over it at `z`), turning. */
-export function sigil(o: { at: Pt; r: number; color: string; alt?: string; z?: number; spin?: number; seed: number; life?: number; delay?: number }): Ent[] {
+/** Djinn's Mark on the air (sim.ts `Sigil`): an eye of the mark, an
+ *  art-deco ring (the default) on the table or level over it at `z`, or the
+ *  djinn's column. `open`, `burst` and `move`'s times are seconds into its
+ *  life, as the entity keeps them; `life` and `delay` are ms. */
+export function sigil(o: {
+  at: Pt; r: number; color: string; alt?: string; z?: number; spin?: number; seed: number; life?: number; delay?: number;
+  form?: Sigil['form']; move?: Sigil['move']; open?: number; burst?: number; h?: number;
+}): Ent[] {
   return [{
-    t: 'sigil', x: o.at.x, y: o.at.y, z: o.z ?? 1, r: o.r, spin: o.spin ?? 1.4,
+    t: 'sigil', form: o.form ?? 'ring', x: o.at.x, y: o.at.y, z: o.z ?? 1, r: o.r, spin: o.spin ?? 1.4,
     color: o.color, alt: o.alt ?? FX_INK.cream, seed: seeded(o.seed)(),
+    move: o.move, open: o.open, burst: o.burst, h: o.h,
     age: 0, life: (o.life ?? 900) * MS, delay: (o.delay ?? 0) * MS,
   }];
 }
@@ -855,39 +876,171 @@ export function vortexPop(o: {
   return out;
 }
 
-/** Blood: beads of it sprayed out of a wound (into a cone along `dir`, or
- *  all round), stretched as they fly and splashing where they land, and a
- *  breath of red mist. */
+/** Blood: `count` drops of it thrown out of a wound (into a cone along
+ *  `dir`, or all round), not as a spray of beads but in strings — a heavy
+ *  drop at the head of each, one or two smaller ones on the same arc a beat
+ *  behind it — that fall back and pool where they land; and a breath of red
+ *  mist. `power` scales how far. */
 export function bloodSpray(o: { at: Pt; dir?: number; spread?: number; seed: number; count: number; power?: number; delay?: number; density?: number }): Ent[] {
   const p = o.power ?? 1;
-  return [
-    ...drops({
-      at: o.at, seed: o.seed, count: o.count, color: poster.red, dir: o.dir, spread: o.spread ?? (o.dir == null ? TAU : 1.2),
-      speed: [70 * p, 240 * p], lift: [130 * p, 330 * p], size: [1.8, 3.4], delay: o.delay, stagger: 60, density: o.density,
-    }),
-    ...puffs({ at: o.at, seed: o.seed + 1, count: 2, speed: [30, 90], size: [8, 13], life: [0.35, 0.6], color: 'rgba(150, 20, 22, 0.32)', delay: o.delay, density: o.density }),
-  ];
-}
-
-/** Djinn's Mark gathering: a flame of the mark for each stack circles the
- *  card high up and spirals down into it over `dur` ms, a tail of sparks
- *  chasing each. */
-export function djinnWisps(o: { at: Pt; r: number; count: number; color: string; hot: string; seed: number; dur: number }): Ent[] {
-  const T = o.dur * MS;
+  const rng = seeded(o.seed);
+  const spread = o.spread ?? (o.dir == null ? TAU : 1.2);
   const out: Ent[] = [];
-  for (let i = 0; i < o.count; i++) {
-    const a = -Math.PI / 2 + (i / o.count) * TAU;
-    for (let k = 0; k < 4; k++) {
-      const lag = k * 0.03;
+  for (let left = count(o.count, o.density); left > 0;) {
+    const len = Math.min(left, 1 + Math.floor(rng() * 3));
+    left -= len;
+    const a = aim(rng, o.dir, spread);
+    const v = span(rng, [50 * p, 170 * p]);
+    const lift = span(rng, [100 * p, 210 * p]);
+    const size = span(rng, [2.8, 4.6]);
+    const delay = ((o.delay ?? 0) + rng() * 70) * MS;
+    for (let j = 0; j < len; j++) {
       out.push(particle({
-        kind: 'ember', x: o.at.x + Math.cos(a) * o.r, y: o.at.y + Math.sin(a) * o.r, z: 130,
-        vz: -130 / T, gravity: 0,
-        size: k ? 4.6 - k : 7, color: k ? o.color : o.hot, alt: FX_INK.cream,
-        life: T, delay: lag, shape: ((i * 4 + k) % 16) / 16,
-        orbit: { x: o.at.x, y: o.at.y, w: 6.5, pull: 2.2 / T },
+        kind: 'drop', x: o.at.x, y: o.at.y, z: 6,
+        vx: Math.cos(a) * v * (1 - 0.08 * j), vy: Math.sin(a) * v * (1 - 0.08 * j), vz: lift * (1 - 0.07 * j),
+        gravity: 1400, size: size * (1 - 0.26 * j), color: BLOOD, alt: FX_INK.cream, shape: rng(),
+        delay: delay + j * 0.024, life: 1.4,
       }));
     }
   }
+  out.push(...puffs({ at: o.at, seed: o.seed + 1, count: 1, speed: [20, 60], size: [8, 12], life: [0.3, 0.5], color: 'rgba(120, 10, 16, 0.26)', delay: o.delay, density: o.density }));
+  return out;
+}
+
+/** Serrated Knives striking a card at `at`, thrown along `dir`: a glint where
+ *  the point goes in, a few sparks off the steel kicked back the way it came,
+ *  and the first blood thrown on the way it was going. */
+export function knifeStrike(o: { at: Pt; dir: number; seed: number; density?: number }): Ent[] {
+  return [
+    ...flash({ at: o.at, r: 11, color: '#fff1e0', alt: FX_INK.cream, spikes: 4, seed: o.seed, z: 6, life: 130, rot: o.dir, lance: 1.3 }),
+    ...sparks({ at: o.at, seed: o.seed + 1, count: 6, color: '#fff1dc', dir: o.dir + Math.PI, spread: 1.3, speed: [150, 340], lift: [120, 320], density: o.density }),
+    ...bloodSpray({ at: o.at, seed: o.seed + 2, count: 5, dir: o.dir, spread: 0.9, density: o.density }),
+  ];
+}
+
+// Djinn's Mark. Mirage's mark is an eye (`Sigil`, form 'eye'): one per
+// stack hangs over the card; at the cap they come together into one great
+// eye that opens and goes off, and the djinn is let out of the card in a
+// twisting column of sand and fire.
+
+const SAND = 'rgba(214, 168, 104, 0.55)';
+
+/** Where the stacks' eyes hang over a card `w` × `h` centred on `at`: in a
+ *  row over its upper part (the hero's head), high off the table; `r` is
+ *  each one's half-width. */
+export function markRow(at: Pt, w: number, h: number, stacks: number): { x: number; y: number; z: number; r: number }[] {
+  const n = clamp(stacks, 1, 4);
+  const r = w * 0.15;
+  const gap = r * 2.2;
+  return Array.from({ length: n }, (_, i) => {
+    const off = i - (n - 1) / 2;
+    // A gentle arc: the outer ones sit a little lower.
+    return { x: at.x + off * gap, y: at.y - h * 0.2 + Math.abs(off) * r * 0.4, z: 70, r };
+  });
+}
+
+/** The share of a gathering (djinnGather) the stacks' eyes have hung for
+ *  before they fly in: a mark added in the same breath (djinnMarkAdd with
+ *  `handOver`) gives its eyes up to the gathering here. */
+export const MARKS_HANG = 0.42;
+
+/** A mark added: the eyes the card already wears blink open over it, and the
+ *  new one drops out of the air into its place at the end of the row and
+ *  lands with a pulse of light. All of it hangs `hold` ms and goes — or, at
+ *  `handOver` ms, gives way to the gathering of a mark that goes off. */
+export function djinnMarkAdd(o: {
+  at: Pt; w: number; h: number; stacks: number; color: string; hot: string; seed: number; hold?: number; handOver?: number; density?: number;
+}): Ent[] {
+  const row = markRow(o.at, o.w, o.h, o.stacks);
+  const life = o.handOver ?? o.hold ?? 900;
+  const out: Ent[] = [];
+  row.forEach((m, i) => {
+    const last = i === row.length - 1;
+    const delay = last ? 0 : 30 + i * 40;
+    out.push(...sigil({
+      form: 'eye', at: m, z: m.z, r: m.r, color: o.color, alt: o.hot, seed: o.seed + i,
+      life: life - delay, delay, open: last ? undefined : 0.12,
+      move: last ? { x: m.x, y: m.y - 24, z: m.z + 160, at: 0, dur: 0.2 } : undefined,
+    }));
+  });
+  const end = row[row.length - 1];
+  out.push(...ring({ at: end, z: end.z, r0: end.r * 0.5, r1: end.r * 1.7, color: o.color, width: 2, life: 320, delay: 200 }));
+  out.push(...raised(embers({
+    at: end, seed: o.seed + 8, count: 6, color: o.color, alt: o.hot, radius: [end.r * 0.4, end.r], speed: [30, 90], lift: [40, 120],
+    life: [0.4, 0.7], delay: 200, stagger: 60, density: o.density,
+  }), end.z));
+  return out;
+}
+
+/** Djinn's Mark gathering over `dur` ms on a card `w` × `h` centred on
+ *  `at`: the stacks' eyes hang over it (from `MARKS_HANG` of the way in),
+ *  then fly in together over its middle; where they meet one great eye forms,
+ *  shut, opens inside a ring of art-deco rays, and its star kindles — ready
+ *  to go off at `dur`. Motes of the mark are drawn in to it. */
+export function djinnGather(o: { at: Pt; w: number; h: number; stacks: number; color: string; hot: string; seed: number; dur: number; density?: number }): Ent[] {
+  const T = o.dur * MS;
+  const row = markRow(o.at, o.w, o.h, o.stacks);
+  const R = o.w * clamp(0.34 + o.stacks * 0.025, 0.36, 0.46);
+  const big = { x: o.at.x, y: o.at.y - o.h * 0.04, z: 56 };
+  const hang = T * MARKS_HANG;
+  const fly = T * 0.5;
+  const meet = T * 0.74;
+  const out: Ent[] = [];
+  row.forEach((m, i) => {
+    const go = fly - hang + i * 0.015;
+    out.push(...sigil({
+      form: 'eye', at: big, z: big.z, r: m.r, color: o.color, alt: o.hot, seed: o.seed + i,
+      delay: hang * 1000, life: (meet - hang + 0.03) * 1000,
+      move: { x: m.x, y: m.y, z: m.z, at: go, dur: meet - hang - go },
+    }));
+  });
+  out.push(...sigil({
+    form: 'eye', at: big, z: big.z, r: R, color: o.color, alt: o.hot, seed: o.seed + 9,
+    delay: meet * 1000, open: (T - meet) * 0.85, burst: T - meet, life: (T - meet + 0.4) * 1000,
+  }));
+  out.push(...sigil({ form: 'ring', at: big, z: big.z - 4, r: R * 1.35, color: o.color, alt: o.hot, spin: 1.2, seed: o.seed + 3, delay: meet * 1000 - 40, life: (T - meet) * 1000 + 220 }));
+  out.push(...embers({
+    at: o.at, seed: o.seed + 5, count: 12, color: o.color, alt: o.hot, radius: [o.w * 0.55, o.w * 0.85], speed: [0, 10], lift: [70, 130],
+    swirl: 3.2, pull: 2.4 / T, gravity: 0, life: [T * 0.7, T * 0.85], delay: o.dur * 0.15, stagger: o.dur * 0.15, density: o.density,
+  }));
+  return out;
+}
+
+/** Djinn's Mark going off on a card `r` half-wide: the djinn let out of it —
+ *  a column of sand and fire twisting up out of the card, taller for more
+ *  stacks, with sand and sparks flung round it as it climbs, a flash and a
+ *  shockwave at its foot and the paper scorched under it. */
+export function djinnRelease(o: { at: Pt; r: number; stacks: number; color: string; hot: string; seed: number; density?: number }): Ent[] {
+  const { at, r, seed, density } = o;
+  const big = clamp(o.stacks, 1, 4) / 4;
+  const h = r * (1.5 + big * 0.9);
+  const spin = 8;
+  const rng = seeded(seed);
+  const out: Ent[] = [
+    ...sigil({ form: 'column', at, r: r * 0.72, h, spin, color: o.color, alt: o.hot, seed: seed + 1, life: 1000 }),
+    ...flash({ at, r: r * 0.5, color: o.color, alt: o.hot, spikes: 4, seed, z: 12, life: 220 }),
+    ...ring({ at, r0: r * 0.4, r1: r * 1.6, color: o.color, width: 3, life: 560 }),
+    ...ring({ at, r0: r * 0.3, r1: r * 1.2, color: o.color, width: 2, life: 640, delay: 90 }),
+    { t: 'decal', style: 'scorch', x: at.x, y: at.y, r: r * 0.75, color: 'rgba(58, 30, 40, 0.42)', seed: rng(), age: 0, life: 1.6, delay: 0 },
+  ];
+  // Sand caught up in it: wound round and up, flung outward as it climbs.
+  for (let i = 0; i < count(12, density); i++) {
+    const a = rng() * TAU;
+    const d = r * (0.25 + rng() * 0.4);
+    out.push(particle({
+      kind: 'puff', x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d, z: 6 + rng() * h * 0.3,
+      vz: 70 + rng() * 150, gravity: -40, drag: 0.8,
+      size: r * (0.18 + rng() * 0.14), color: SAND, alt: SAND, shape: rng(),
+      life: 0.6 + rng() * 0.45, delay: rng() * 0.25,
+      orbit: { x: at.x, y: at.y, w: spin * (0.55 + rng() * 0.3), pull: -0.9 },
+    }));
+  }
+  // Fire caught up in it.
+  out.push(...embers({
+    at, seed: seed + 3, count: 22, color: o.color, alt: o.hot, radius: [r * 0.2, r * 0.6], speed: [10, 40], lift: [150, 340],
+    swirl: spin * 0.7, pull: -1.1, gravity: -120, life: [0.55, 0.95], stagger: 260, density,
+  }));
+  out.push(...sparks({ at, seed: seed + 4, count: 10, color: o.hot, speed: [160, 380], lift: [200, 460], density }));
   return out;
 }
 

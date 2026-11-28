@@ -7,15 +7,18 @@
  *                   the table at each target (Lady Geist's essence, Kelvin's
  *                   frost grenade, Vortex Web's vacuum grenade, a flask of
  *                   Alchemical Fire), or a black hole opened over the enemy
- *                   line that drags their cards toward it (Singularity)
+ *                   line that lifts their cards toward it (Singularity), or
+ *                   Shiv's serrated knife thrown spinning at its target
  *   BombBlast       the bomb going off on the card it lands on — a crown of
  *                   blood, a snowflake of frost, a vacuum that pops into a
  *                   web, a flask of fire that leaves the card burning
- *   BleedGash       wounds torn across a card, blood sprayed from them in
- *                   time with a heartbeat
- *   DjinnSigil      Djinn's Mark gathering: a ring of runes under the card,
- *                   another hanging over it, a flame per stack circling in
- *   DjinnBlast      …and going off in a column of amber fire
+ *   KnifeHit        the knife standing in the card, in the cut it opened
+ *   BleedGash       open wounds on a card, beating out blood with a
+ *                   heartbeat that wells from them and runs down the print
+ *   DjinnSigil      Djinn's Mark gathering: the stacks' eyes over the card
+ *                   come together into one great eye that opens
+ *   DjinnBlast      …and goes off: the djinn let out in a column of sand
+ *                   and fire
  *   SpiritBurnBlast Spirit Burn: its eye opens in pink fire, and the card burns
  *
  * As everywhere in the FX layer, the card carries the print (washes, wounds,
@@ -24,6 +27,7 @@
 import { useContext, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import type { CastFx } from '@/engine/types';
+import { DJINN_CAP } from '@/engine/constants';
 import { CARDS_BY_ID } from '@/cards';
 import { heroAbilities } from '@/engine/query';
 import { poster } from '../../poster';
@@ -36,8 +40,10 @@ import { Fixed, FxCardContext, Numeral, Wash, numeralSize, sec } from './primiti
 import { LOB_FLIGHT, type Signature, VORTEX_PULL, VORTEX_SUCK } from './signatures';
 import { useStage } from './stage/FxStage';
 import {
-  bloodSpray, bolt, djinnWisps, embers, essenceBurst, essenceDraw, fireball, firePool, flaskBurst, frostBurst, lob, pillar, ring, sigil, singularity, thrownDown, vortexPop,
+  BLOOD, MARKS_HANG, bleedSpill, bloodSpray, bolt, djinnGather, djinnMarkAdd, djinnRelease, embers, essenceBurst, essenceDraw, fireball, firePool,
+  flames, flaskBurst, frostBurst, knifeStrike, lob, ring, singularity, thrownDown, vortexPop,
 } from './stage/emitters';
+import { StatusMark } from '../../card/statusMarks';
 
 type Bomb = Extract<Signature, { kind: 'bomb' }>;
 type Hole = Extract<Signature, { kind: 'singularity' }>;
@@ -76,6 +82,9 @@ export function SignatureCast({ sig, cast, at, timeline, rects }: {
   const landings = castLandings(cast, timeline, rects);
   if (sig.kind === 'singularity') {
     return landings.length ? <SingularityCast sig={sig} cast={cast} at={at} landings={landings} casterRect={casterRect} /> : null;
+  }
+  if (sig.kind === 'knife') {
+    return <>{landings.map((l) => <KnifeThrow key={l.iid} from={casterRect ? center(casterRect) : offscreen(l.rect, cast.by)} rect={l.rect} land={l.at} />)}</>;
   }
   const cost = hpCostOf(cast);
   return (
@@ -458,61 +467,348 @@ function BurnEye({ width, at }: { width: number; at: number }) {
 // Bleed.
 // ---------------------------------------------------------------------------
 
-const WOUND = '#5a0a0c';
+/** A cut on a card, in the card's own px: its middle, the way it runs (from
+ *  its lower end to its upper, radians), its half-length and how far its lips
+ *  part. */
+export interface Wound { x: number; y: number; angle: number; len: number; gape: number }
 
-/** Wounds torn across a card — `cuts` of them, raked from its upper right to
- *  its lower left — and blood sprayed out of them in time with a heartbeat:
- *  a hard beat at `at`, a softer one after. */
-export function BleedGash({ rect, at, hold, seed, cuts = 3, power = 1, z = 82 }: {
-  rect: Rect; at: number; hold: number; seed: number; cuts?: number; power?: number; z?: number;
+/** The wounds on a card `w` × `h`: `n` cuts across the art, raked the same
+ *  way near enough, one under the next. A single cut is always the same one —
+ *  high on the art, left of the sticker, rising to the right — so the cut a thrown
+ *  knife opens (KnifeHit) is the one its Bleed then runs from. */
+export function woundsOn(w: number, h: number, n: number, seed: number): Wound[] {
+  if (n <= 1) return [{ x: w * 0.38, y: h * 0.25, angle: -0.6, len: w * 0.25, gape: w * 0.03 }];
+  const rng = seeded(seed);
+  return Array.from({ length: n }, (_, i) => {
+    const off = i - (n - 1) / 2;
+    return {
+      x: w * (0.5 + off * 0.12 + (rng() - 0.5) * 0.06), y: h * (0.34 + off * 0.13 + (rng() - 0.5) * 0.04),
+      angle: -0.55 + (rng() - 0.5) * 0.4, len: w * (0.22 + rng() * 0.07), gape: w * (0.024 + rng() * 0.01),
+    };
+  });
+}
+
+const RIM = '#3a0205';
+const GLOSS = '#ffdcd4';
+
+/** A cut's outline, along its own x (−len…len) with its lips `g` apart at the
+ *  widest: pointed at both ends, the lower lip sagging a little lower than
+ *  the upper rises, both a little ragged — the knife was serrated. */
+function lipsPath(len: number, g: number, seed: number): { lens: string; upper: string } {
+  const rng = seeded(seed);
+  const N = 11;
+  const up: string[] = [];
+  const down: string[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const x = (t * 2 - 1) * len;
+    const p = Math.pow(Math.sin(Math.PI * t), 0.7);
+    const rag = i && i < N ? (rng() - 0.5) * 0.4 * g : 0;
+    up.push(`${x.toFixed(1)} ${(-g * p + rag).toFixed(1)}`);
+    down.push(`${x.toFixed(1)} ${(g * 1.2 * p + rag * 0.6).toFixed(1)}`);
+  }
+  return {
+    lens: `M ${up.join(' L ')} L ${down.reverse().join(' L ')} Z`,
+    upper: `M ${up.slice(2, -2).join(' L ')}`,
+  };
+}
+
+/** A run of blood down the print from (x0, y0) to y1: a body of it that
+ *  wanders a little and thins as it goes, ending in the heavier bead that
+ *  leads it. Its outline, and the line the lamp catches down its left. */
+function runPath(x0: number, y0: number, y1: number, wide: number, seed: number): { body: string; gloss: string; end: number } {
+  const rng = seeded(seed);
+  const phase = rng() * Math.PI * 2;
+  const L = y1 - y0;
+  const N = Math.max(4, Math.round(L / 7));
+  const left: string[] = [];
+  const right: string[] = [];
+  const gloss: string[] = [];
+  let end = x0;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const y = y0 + L * t;
+    const x = x0 + Math.sin(phase + t * 5) * wide * 0.35 + t * (rng() - 0.5) * wide * 0.4;
+    const half = (wide / 2) * (1.3 - 0.5 * t) * (0.88 + rng() * 0.24);
+    left.push(`${(x - half).toFixed(1)} ${y.toFixed(1)}`);
+    right.push(`${(x + half).toFixed(1)} ${y.toFixed(1)}`);
+    gloss.push(`${(x - half * 0.45).toFixed(1)} ${y.toFixed(1)}`);
+    end = x;
+  }
+  const b = wide * 0.85;
+  return {
+    body: `M ${left.join(' L ')} A ${b.toFixed(1)} ${(b * 1.15).toFixed(1)} 0 1 0 ${right[right.length - 1]} L ${right.reverse().join(' L ')} Z`,
+    gloss: `M ${gloss.slice(1, -1).join(' L ')}`,
+    end,
+  };
+}
+
+/** Bleed's wounds: `cuts` of them across a card, open, dark inside and wet at
+ *  their lips, beating out blood with a heartbeat — a hard beat at `at`, a
+ *  softer one after — that is thrown up out of them, wells at their lower
+ *  lips and runs down the print from them; what reaches the card's edge
+ *  drips onto the paper. A `fresh` cut (a Bleed being put on) opens first;
+ *  a tick's wounds are open already: damage over time is a wound that has
+ *  not closed. */
+export function BleedGash({ rect, at, hold, seed, cuts = 3, power = 1, fresh = false, z = 82 }: {
+  rect: Rect; at: number; hold: number; seed: number; cuts?: number; power?: number; fresh?: boolean; z?: number;
 }) {
   const calm = useFxCalm();
-  const rng = seeded(seed);
   const w = rect.width;
   const h = rect.height;
-  const wounds = Array.from({ length: cuts }, (_, i) => {
-    const off = (i - (cuts - 1) / 2) * w * 0.17;
-    const x0 = w * (0.7 + rng() * 0.1) + off, y0 = h * (0.26 + rng() * 0.06) + off * 0.4;
-    const x1 = w * (0.3 - rng() * 0.08) + off, y1 = h * (0.64 + rng() * 0.08) + off * 0.4;
-    return { x0, y0, x1, y1, d: `M ${x0.toFixed(1)} ${y0.toFixed(1)} Q ${((x0 + x1) / 2 + w * 0.04).toFixed(1)} ${((y0 + y1) / 2 + h * 0.02).toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}` };
+  const wounds = woundsOn(w, h, cuts, seed);
+  const rng = seeded(seed + 5);
+  const id = `bleed-${seed}`;
+  // Where blood runs from each: a point low on its lower lip, straight down
+  // the print from there; the runs off the lowest two go all the way to the
+  // card's edge and drip off it.
+  const runStart = at + (fresh ? 200 : 30);
+  const runDur = 760;
+  const runs = wounds.map((wd, i) => {
+    const along = -0.3 * wd.len + (rng() - 0.5) * wd.len * 0.25;
+    const ca = Math.cos(wd.angle), sa = Math.sin(wd.angle);
+    const lip = wd.gape * 1.3 * Math.pow(Math.max(0, 1 - (along / wd.len) ** 2), 0.7);
+    const x0 = wd.x + ca * along - sa * lip;
+    const y0 = wd.y + sa * along + ca * lip;
+    const edge = i >= wounds.length - 2;
+    const y1 = edge ? h - 2 : y0 + (h - y0) * (0.3 + rng() * 0.3);
+    const wide = w * (0.036 + rng() * 0.012);
+    return { x0, y0, y1, wide, edge, lag: i * 70, ...runPath(x0, y0, y1, wide, seed + i * 17) };
   });
+  const beats = [0, 270];
   useStage((s) => {
-    for (const beat of [0, 270]) {
+    for (const beat of beats) {
       s.at(at + beat, (stage) => {
         wounds.forEach((wd, i) => {
-          const mid = { x: rect.left + (wd.x0 + wd.x1) / 2, y: rect.top + (wd.y0 + wd.y1) / 2 };
+          // Thrown up out of the cut, the way its upper lip faces.
+          const out = wd.angle - Math.PI / 2;
           stage.add(bloodSpray({
-            at: mid, seed: seed + i * 7 + beat, count: beat ? 4 : 7, power: power * (beat ? 0.7 : 1),
-            dir: -Math.PI / 2 + (i - (cuts - 1) / 2) * 0.8, spread: 2.2, density: stage.density,
+            at: { x: rect.left + wd.x, y: rect.top + wd.y }, seed: seed + i * 7 + beat, count: beat ? 2 : 4, power: power * (beat ? 0.7 : 0.9),
+            dir: -Math.PI / 2 + (out + Math.PI / 2) * 0.6, spread: 1, density: stage.density,
           }));
         });
         if (!beat) stage.shake(0.2);
       });
     }
+    const edges = runs.filter((r) => r.edge);
+    if (edges.length) {
+      s.at(runStart + runDur, (stage) => stage.add(bleedSpill({
+        at: { x: rect.left + w / 2, y: rect.top + h - 2 }, width: w * 0.6, seed, count: edges.length * 3,
+        xs: edges.map((r) => rect.left + r.end), gap: 170, density: stage.density,
+      })));
+    }
   });
-  const swipe = (i: number) => ({ duration: sec(hold * 0.9), delay: sec(at - 60 + i * 45), times: [0, 0.08, 0.7, 1] });
+  const show = { duration: sec(hold + (fresh ? 0 : 80)), delay: sec(at - (fresh ? 0 : 80)), times: [0, 0.04, 0.82, 1] };
+  // The lips part: a fresh cut opens past its gape and settles; an open one
+  // swells with each beat.
+  const gape = fresh
+    ? { scaleY: [0.05, 1.2, 1, 1.08, 1], transition: { duration: sec(420), delay: sec(at), times: [0, 0.25, 0.45, 0.7, 1] } }
+    : { scaleY: [0.9, 1.15, 0.95, 1.08, 0.97], transition: { duration: sec(520), delay: sec(at), times: [0, 0.12, 0.45, 0.62, 1] } };
+  const flow = { ease: [0.4, 0, 0.7, 1] as const };
   return (
     <>
       <Fixed rect={rect} clip z={z - 2}>
-        {/* The heartbeat: two pulses of red over the print, then the stain it leaves. */}
-        <Wash color={poster.red} peak={0.55} at={at} dur={240} radial />
-        <Wash color={poster.red} peak={0.4} at={at + 270} dur={280} radial />
+        {/* The heartbeat: two pulses of red over the print. */}
+        <Wash color={poster.red} peak={fresh ? 0.28 : 0.4} at={at} dur={240} radial />
+        <Wash color={poster.red} peak={fresh ? 0.2 : 0.28} at={at + 270} dur={280} radial />
       </Fixed>
-      <Fixed rect={rect} z={z}>
-        <svg width={w} height={h} style={{ position: 'absolute', inset: 0, overflow: 'visible', filter: calm ? undefined : 'drop-shadow(0 2px 1px rgba(0, 0, 0, 0.45))' }}>
-          {wounds.map((wd, i) => (
-            <g key={i}>
-              <motion.path d={wd.d} stroke={WOUND} strokeWidth={Math.max(5, w * 0.055)} strokeLinecap="round" fill="none"
-                initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: [0, 1, 1, 1], opacity: [0, 1, 1, 0] }} transition={swipe(i)} />
-              <motion.path d={wd.d} stroke={poster.red} strokeWidth={Math.max(2, w * 0.022)} strokeLinecap="round" fill="none"
-                initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: [0, 1, 1, 1], opacity: [0, 1, 0.9, 0] }} transition={swipe(i)} />
-              <motion.path d={wd.d} stroke="#ffb4a8" strokeWidth={0.9} strokeLinecap="round" fill="none" transform="translate(-1 -1.5)"
-                initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: [0, 1, 1, 1], opacity: [0, 0.8, 0.5, 0] }} transition={swipe(i)} />
+      <Fixed rect={rect} clip z={z}>
+        <motion.svg width={w} height={h} style={{ position: 'absolute', inset: 0, overflow: 'visible' }}
+          initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 1, 0] }} transition={show}>
+          <defs>
+            <linearGradient id={`${id}-lip`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#6a080d" />
+              <stop offset="38%" stopColor="#d02a2e" />
+              <stop offset="62%" stopColor="#d02a2e" />
+              <stop offset="100%" stopColor="#5c060b" />
+            </linearGradient>
+            <radialGradient id={`${id}-bruise`}>
+              <stop offset="0%" stopColor={RIM} stopOpacity={0.5} />
+              <stop offset="100%" stopColor={RIM} stopOpacity={0} />
+            </radialGradient>
+            <linearGradient id={`${id}-run`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#c3222a" />
+              <stop offset="45%" stopColor={BLOOD} />
+              <stop offset="100%" stopColor="#5e050a" />
+            </linearGradient>
+            {runs.map((r, i) => (
+              // What has run so far: the run is uncovered from its wound down.
+              <clipPath key={i} id={`${id}-c${i}`}>
+                <motion.rect x={r.x0 - r.wide * 4} y={r.y0 - r.wide} width={r.wide * 8}
+                  initial={{ height: 0 }} animate={{ height: r.y1 - r.y0 + r.wide * 3 }}
+                  transition={{ duration: sec(runDur), delay: sec(runStart + r.lag), ...flow }} />
+              </clipPath>
+            ))}
+          </defs>
+          {/* What runs down the print, under the wounds it runs from. */}
+          {runs.map((r, i) => (
+            <g key={`r${i}`}>
+              <g clipPath={`url(#${id}-c${i})`}>
+                <path d={r.body} fill={`url(#${id}-run)`} stroke={RIM} strokeWidth={0.8} strokeLinejoin="round" />
+                <path d={r.gloss} stroke={GLOSS} strokeWidth={Math.max(0.7, r.wide * 0.16)} strokeLinecap="round" fill="none" opacity={0.55} />
+              </g>
+              {/* The bead leading it, heavier than the run behind. */}
+              <motion.ellipse rx={r.wide * 0.62} ry={r.wide * 0.78} fill={BLOOD} stroke={RIM} strokeWidth={0.8}
+                initial={{ cx: r.x0, cy: r.y0, opacity: 0 }}
+                animate={{ cx: [r.x0, r.end], cy: [r.y0, r.y1], opacity: r.edge ? [0, 1, 1, 0] : [0, 1, 1, 0] }}
+                transition={{ duration: sec(runDur), delay: sec(runStart + r.lag), ...flow, opacity: { duration: sec(runDur), delay: sec(runStart + r.lag), times: [0, 0.08, 0.92, 1] } }} />
             </g>
           ))}
-        </svg>
+          {wounds.map((wd, i) => {
+            const g = wd.gape;
+            const lips = lipsPath(wd.len, g * 1.7, seed + i * 13);
+            const opening = lipsPath(wd.len * 0.9, g * 0.75, seed + i * 13);
+            return (
+              <g key={i} transform={`translate(${wd.x.toFixed(1)} ${wd.y.toFixed(1)}) rotate(${((wd.angle * 180) / Math.PI).toFixed(1)})`}>
+                {/* Bruised round it. */}
+                <ellipse rx={wd.len * 1.2} ry={g * 4.2} fill={`url(#${id}-bruise)`} />
+                <motion.g initial={{ scaleY: fresh ? 0.05 : 0.9 }} animate={calm ? { scaleY: 1 } : gape}>
+                  {/* The lips, swollen and wet, and the dark between them. */}
+                  <path d={lips.lens} fill={`url(#${id}-lip)`} />
+                  <path d={opening.lens} fill="#120103" stroke="#7a0910" strokeWidth={0.8} />
+                  {/* Blood welling at the lower lip, swelling with each beat. */}
+                  <motion.ellipse cx={-wd.len * 0.15} cy={g * 1.1} rx={wd.len * 0.42} ry={g * 0.6} fill={BLOOD}
+                    initial={{ scale: 0.3 }} animate={{ scale: [0.3, 1, 0.85, 1.05, 0.95] }}
+                    transition={{ duration: sec(620), delay: sec(at + (fresh ? 120 : 0)), times: [0, 0.2, 0.45, 0.62, 1] }} />
+                  {/* Wet: the lamp along the upper lip, and on the blood welling. */}
+                  <path d={lips.upper} stroke={GLOSS} strokeWidth={Math.max(0.8, g * 0.22)} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity={0.75}
+                    transform={`translate(0 ${(-g * 0.25).toFixed(1)}) scale(0.92 0.7)`} />
+                  <ellipse cx={-wd.len * 0.3} cy={g * 0.95} rx={wd.len * 0.12} ry={Math.max(0.6, g * 0.16)} fill={GLOSS} opacity={0.6} />
+                </motion.g>
+              </g>
+            );
+          })}
+        </motion.svg>
       </Fixed>
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Serrated Knives — Shiv.
+// ---------------------------------------------------------------------------
+
+/** The knife, as Shiv's skill icon draws it (`public/skill/shiv.webp`): a
+ *  clip-point blade with its spine serrated, a guard, a dark grip with a
+ *  pommel. Drawn pommel at 0 to tip at 100 along x. */
+function KnifeArt() {
+  // The spine's teeth, along the back of the blade.
+  const teeth = Array.from({ length: 6 }, (_, i) => {
+    const x = 48 + i * 4.2;
+    return `L ${x.toFixed(1)} -6 L ${(x + 2.1).toFixed(1)} -8.6 L ${(x + 4.2).toFixed(1)} -6`;
+  }).join(' ');
+  const blade = `M 37 -6 L 48 -6 ${teeth} L 82 -6 L 100 -1.5 Q 88 6 62 6.5 L 37 6 Z`;
+  return (
+    <svg viewBox="-2 -12 104 24" width="100%" height="100%" style={{ overflow: 'visible' }}>
+      <defs>
+        <linearGradient id="knife-steel" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#f4f7fa" />
+          <stop offset="45%" stopColor="#c3ccd4" />
+          <stop offset="100%" stopColor="#6d7884" />
+        </linearGradient>
+      </defs>
+      <path d={blade} fill="url(#knife-steel)" stroke="#1a1d22" strokeWidth={0.9} strokeLinejoin="round" />
+      {/* The fuller, and the bright bevel of the edge. */}
+      <path d="M 41 -1.2 L 80 -1.2" stroke="#7e8994" strokeWidth={1.3} strokeLinecap="round" />
+      <path d="M 40 5.3 L 62 5.6 Q 86 5 98.5 -1" stroke="#ffffff" strokeWidth={1} fill="none" opacity={0.85} strokeLinecap="round" />
+      {/* Guard, grip, pommel. */}
+      <rect x={33} y={-9} width={4.5} height={18} rx={1.2} fill="#8d969f" stroke="#1a1d22" strokeWidth={0.9} />
+      <rect x={4} y={-5.2} width={29.5} height={10.4} rx={3} fill="#2b201b" stroke="#120c09" strokeWidth={0.9} />
+      {[10, 16, 22, 28].map((x) => <path key={x} d={`M ${x} -4.6 L ${x} 4.6`} stroke="#4c3a30" strokeWidth={1.4} />)}
+      <rect x={-1} y={-6} width={5.5} height={12} rx={2.2} fill="#8d969f" stroke="#1a1d22" strokeWidth={0.9} />
+    </svg>
+  );
+}
+
+const KNIFE_FLIGHT = 190;
+const KNIFE_STAYS = 640;
+
+/** Where the knife strikes a card: the single cut's middle (woundsOn), and
+ *  the way the knife lies in it — tip into the cut at its lower end, grip up
+ *  toward its upper. Card px, and degrees. */
+function knifeSpot(rect: Rect): { x: number; y: number; deg: number; len: number; grip: number } {
+  const [wd] = woundsOn(rect.width, rect.height, 1, 0);
+  return { x: wd.x, y: wd.y, deg: (wd.angle * 180) / Math.PI + 180, len: clamp(rect.width * 0.62, 44, 120), grip: wd.angle };
+}
+
+/** Shiv's Serrated Knives: the knife thrown flat and fast from him at each
+ *  target, spinning, landing at `land` (KnifeHit takes it from there). */
+function KnifeThrow({ from, rect, land }: { from: Pt; rect: Rect; land: number }) {
+  const calm = useFxCalm();
+  if (calm) return null;
+  const spot = knifeSpot(rect);
+  const L = spot.len;
+  // It spins about its middle, and comes to rest with its tip in the cut.
+  const mid = { x: spot.x + Math.cos(spot.grip) * L * 0.48, y: spot.y + Math.sin(spot.grip) * L * 0.48 };
+  const dx = from.x - (rect.left + mid.x);
+  const dy = from.y - (rect.top + mid.y);
+  const flight = (lag: number) => ({ duration: sec(KNIFE_FLIGHT), delay: sec(land - KNIFE_FLIGHT + lag), ease: 'linear' as const });
+  return (
+    <Fixed rect={rect} z={88}>
+      {/* The knife, and two ghosts of it a few frames behind: it is fast. */}
+      {[0, 22, 44].map((lag, i) => (
+        <motion.div key={lag}
+          initial={{ x: dx, y: dy, rotate: spot.deg - 1080, opacity: 0, scale: 1 }}
+          animate={{ x: [dx, dx * 0.5, 0], y: [dy, dy * 0.5 - 10, 0], rotate: spot.deg, opacity: i ? [0, 0.4 / i, 0] : [0, 1, 1, 0], scale: [1, 1.22, 1.04] }}
+          transition={{ ...flight(lag), opacity: { ...flight(lag), times: i ? [0, 0.5, 1] : [0, 0.05, 0.98, 1] } }}
+          style={{
+            position: 'absolute', left: mid.x - L / 2, top: mid.y - L * 0.12, width: L, height: L * 0.24,
+            filter: i ? undefined : 'drop-shadow(5px 12px 3px rgba(0, 0, 0, 0.4))',
+          }}
+        >
+          <KnifeArt />
+        </motion.div>
+      ))}
+    </Fixed>
+  );
+}
+
+/** The knife landing: it strikes the card point first and stands in the
+ *  print, quivering, a shadow under it on the card — then is gone, and the
+ *  cut it made is the one the Bleed runs from. The stage throws a few sparks
+ *  off the steel and the first blood the way the knife was going. */
+export function KnifeHit({ rect, at, seed, dir, z = 88 }: { rect: Rect; at: number; seed: number; dir?: number; z?: number }) {
+  const calm = useFxCalm();
+  const spot = knifeSpot(rect);
+  const L = spot.len;
+  useStage((s) => s.at(at, (stage) => {
+    stage.add(knifeStrike({ at: { x: rect.left + spot.x, y: rect.top + spot.y }, dir: dir ?? -Math.PI / 2, seed, density: stage.density }));
+    stage.hold(45);
+  }));
+  // Stuck in at a slant, the grip stands up off the card toward the lens:
+  // the knife pivots on its tip, which is in the cut, and leans out of the
+  // card (turned about its tip, under a perspective, so its grip is nearer
+  // and larger); its shadow lies flat on the card, shorter, thrown away from
+  // the lamp.
+  const lean = (shadow: boolean) => (shadow
+    ? { transform: `translate(${L * 0.06}px, ${L * 0.14}px) scaleX(0.72)`, filter: 'brightness(0) blur(2px)', opacity: 0.45 }
+    : { transform: `perspective(${L * 2.2}px) rotateY(48deg)`, filter: 'drop-shadow(0 1px 0 rgba(0, 0, 0, 0.5))' });
+  return (
+    <Fixed rect={rect} z={z}>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={calm ? { opacity: [0, 1, 1, 0] } : { opacity: [0, 1, 1, 0], x: [0, 0, 0, L * 0.18], y: [0, 0, 0, -L * 0.22], scale: [1, 1, 1, 1.12] }}
+        transition={{ duration: sec(KNIFE_STAYS + 160), delay: sec(at), times: [0, 0.01, KNIFE_STAYS / (KNIFE_STAYS + 160), 1] }}
+        style={{ position: 'absolute', left: spot.x, top: spot.y, width: 0, height: 0 }}
+      >
+        {/* The knife's shadow on the card, and the knife — its tip at the cut. */}
+        {[true, false].map((shadow) => (
+          <motion.div key={String(shadow)}
+            initial={{ rotate: calm ? spot.deg : spot.deg + 9 }}
+            animate={{ rotate: calm ? spot.deg : [spot.deg + 9, spot.deg - 6, spot.deg + 4, spot.deg - 2, spot.deg] }}
+            transition={{ duration: 0.34, delay: sec(at), ease: 'easeOut' }}
+            style={{
+              position: 'absolute', left: -L * 0.98, top: -L * 0.12, width: L, height: L * 0.24,
+              transformOrigin: '98% 50%',
+            }}
+          >
+            <div style={{ width: '100%', height: '100%', transformOrigin: '98% 50%', ...lean(shadow) }}>
+              <KnifeArt />
+            </div>
+          </motion.div>
+        ))}
+      </motion.div>
+    </Fixed>
   );
 }
 
@@ -520,50 +816,62 @@ export function BleedGash({ rect, at, hold, seed, cuts = 3, power = 1, z = 82 }:
 // Djinn's Mark.
 // ---------------------------------------------------------------------------
 
-const DJINN_HOT = '#ffd27a';
-const DJINN_FIRE = '#ff9a3c';
+const DJINN_HOT = '#ffe2a8';
+/** Mirage's dusk — the violet the mark's light falls into. */
+const DJINN_DUSK = '#2a1636';
 
-/** Djinn's Mark gathering over `dur` ms before it goes off: a ring of runes
- *  opens under the card and a smaller one hangs over it turning the other
- *  way, and a flame of the mark for each stack circles high and spirals in. */
+/** Djinn's Mark gathering over `dur` ms before it goes off: the stacks' eyes
+ *  hang over the card, fly in together over its middle and become one great
+ *  eye that opens and kindles; an art-deco ring opens on the table under it
+ *  (djinnGather). */
 export function DjinnSigil({ rect, stacks, at, dur, seed }: { rect: Rect; stacks: number; at: number; dur: number; seed: number }) {
-  const amber = TAG_INFO.djinns_mark.ink;
-  useStage((s) => s.at(at, (stage) => {
-    const c = center(rect);
-    stage.add(sigil({ at: c, r: rect.width * 0.62, color: amber, alt: DJINN_HOT, spin: 1.8, seed, life: dur + 520 }));
-    stage.add(sigil({ at: c, r: rect.width * 0.36, z: 70, color: DJINN_FIRE, alt: DJINN_HOT, spin: -3, seed: seed + 1, life: dur + 140 }));
-    stage.add(djinnWisps({ at: c, r: rect.width * 0.7, count: clamp(stacks, 1, 4), color: DJINN_FIRE, hot: DJINN_HOT, seed, dur }));
-  }));
+  useStage((s) => s.at(at, (stage) => stage.add(djinnGather({
+    at: center(rect), w: rect.width, h: rect.height, stacks, color: TAG_INFO.djinns_mark.ink, hot: DJINN_HOT, seed, dur, density: stage.density,
+  }))));
   return null;
 }
 
-/** The marks going off: a column of amber fire out of the card, a fireball
- *  round its foot, and the shockwave. */
+/** The marks going off: the great eye blazes and is carried up, and the
+ *  djinn is let out of the card — a twisting column of sand and fire, taller
+ *  for more stacks (djinnRelease). The card flares amber and falls into dusk.
+ *  Under calm motion the eye itself is printed on the card instead. */
 export function DjinnBlast({ rect, stacks, at, hold, seed, z = 80 }: { rect: Rect; stacks: number; at: number; hold: number; seed: number; z?: number }) {
+  const calm = useFxCalm();
   const amber = TAG_INFO.djinns_mark.ink;
-  const big = clamp(stacks, 1, 4) >= 3;
   useStage((s) => s.at(at, (stage) => {
-    const c = center(rect);
-    const r = rect.width / 2;
-    stage.add(fireball({ at: c, r: r * (big ? 1 : 0.8), color: DJINN_FIRE, hot: DJINN_HOT, seed, debris: [poster.frame, amber, poster.paperBand], density: stage.density }));
-    stage.add(pillar({ at: c, r: r * 0.55, h: r * (big ? 4.2 : 3.2), color: amber, alt: DJINN_HOT, life: 700 }));
-    stage.add(ring({ at: c, r0: r * 0.5, r1: r * 1.4, color: DJINN_HOT, width: 3, life: 620, z: 10, rise: 260, delay: 60 }));
+    stage.add(djinnRelease({ at: center(rect), r: rect.width / 2, stacks, color: amber, hot: DJINN_HOT, seed, density: stage.density }));
     stage.hold(60);
   }));
+  const size = rect.width * 0.62;
   return (
     <Fixed rect={rect} clip z={z}>
-      <Wash color={amber} peak={0.7} at={at} dur={hold * 0.8} radial holdFrac={0.4} />
-      <Wash color={FX_INK.cream} peak={0.6} at={at} dur={220} radial />
+      <Wash color={amber} peak={0.55} at={at} dur={hold * 0.55} radial holdFrac={0.3} />
+      <Wash color={FX_INK.cream} peak={0.35} at={at} dur={160} radial />
+      <Wash color={DJINN_DUSK} peak={0.36} at={at + 160} dur={hold * 0.75} radial holdFrac={0.45} />
+      {calm && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: [0, 1, 1, 0], scale: [0.8, 1.06, 1, 1.1] }}
+          transition={{ duration: sec(hold * 0.7), delay: sec(at - 80), times: [0, 0.12, 0.6, 1] }}
+          style={{ position: 'absolute', left: '50%', top: '42%', width: size, height: size, marginLeft: -size / 2, marginTop: -size / 2 }}
+        >
+          <StatusMark id="djinns_mark" color={amber} outline={poster.ink} size={size} />
+        </motion.div>
+      )}
     </Fixed>
   );
 }
 
-/** A mark added: its ring of runes flares under the card, and goes out. */
-export function DjinnMarkFlare({ rect, at, seed }: { rect: Rect; at: number; seed: number }) {
-  useStage((s) => s.at(at - 80, (stage) => {
-    const c = center(rect);
-    stage.add(sigil({ at: c, r: rect.width * 0.55, color: TAG_INFO.djinns_mark.ink, alt: DJINN_HOT, spin: 2.4, seed, life: 760 }));
-    stage.add(embers({ at: c, seed: seed + 1, count: 6, color: DJINN_FIRE, alt: DJINN_HOT, radius: [rect.width * 0.3, rect.width * 0.5], lift: [140, 260], swirl: 3, density: stage.density }));
-  }));
+/** A mark added: the eyes the card wears hang over it and the new one drops
+ *  into place at the end of the row (djinnMarkAdd). The mark that makes the
+ *  cap goes off in the same breath — the engine sends it just before the
+ *  blast, so the gathering's lead starts as it lands — and its eyes are
+ *  handed over to the gathering as that takes them up. */
+export function DjinnMarkFlare({ rect, at, seed, stacks = 1, hold = 900 }: { rect: Rect; at: number; seed: number; stacks?: number; hold?: number }) {
+  const early = 80;
+  const handOver = stacks >= DJINN_CAP ? early + TAG_INFO.djinns_mark.lead * MARKS_HANG + 20 : undefined;
+  useStage((s) => s.at(at - early, (stage) => stage.add(djinnMarkAdd({
+    at: center(rect), w: rect.width, h: rect.height, stacks, color: TAG_INFO.djinns_mark.ink, hot: DJINN_HOT, seed, hold, handOver, density: stage.density,
+  }))));
   return null;
 }
