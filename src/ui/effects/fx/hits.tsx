@@ -40,6 +40,7 @@ import { ShatterPieces, TearHalves } from './shatter';
 import { useStage } from './stage/FxStage';
 import { bleedSpill, chads, gunImpact, koBlast, pureTear, ring, slash, sparks, spiritBurst, stampDust, wall } from './stage/emitters';
 import { BleedGash, BombBlast, DjinnBlast, DjinnSigil, SpiritBurnBlast } from './signature';
+import { SingularityBlow } from './signature';
 import type { Signature } from './signatures';
 
 const stampSize = (rect: Rect) => clamp(Math.round(rect.width * 0.1), 11, 22);
@@ -111,6 +112,7 @@ export function HitImpact({ ev, rect, sourceRect, tile, at, hold, ownerInk = FX_
 
       {/* Impact: a signature's own, a tag's own, or the damage type's. */}
       {bomb ? <BombBlast sig={bomb} rect={rect} at={at} hold={hold} seed={seed} crowd={crowd} />
+        : signature?.kind === 'singularity' ? <SingularityBlow sig={signature} rect={rect} at={at} hold={hold} seed={seed} />
         : tag === 'djinns_mark' ? <DjinnBlast rect={rect} stacks={ev.stacks ?? 3} at={at} hold={hold} seed={seed} />
           : tag === 'spirit_burn' ? <SpiritBurnBlast rect={rect} at={at} hold={hold} seed={seed} />
             : (
@@ -120,8 +122,8 @@ export function HitImpact({ ev, rect, sourceRect, tile, at, hold, ownerInk = FX_
                 )}
                 {ev.type === 'spirit' && (
                   <SpiritBurst rect={rect} at={at} hold={hold} seed={seed}
-                    accent={signature?.kind === 'singularity' ? signature.color : tag === 'life_drain' ? TAG_INFO.life_drain.ink : undefined}
-                    big={tag === 'naptime' || signature?.kind === 'singularity'} />
+                    accent={tag === 'life_drain' ? TAG_INFO.life_drain.ink : undefined}
+                    big={tag === 'naptime'} />
                 )}
                 {ev.type === 'pure' && tag === 'bleed' && <BleedDrips rect={rect} amount={ev.amount} at={at} hold={hold} seed={seed} />}
                 {ev.type === 'pure' && tag !== 'bleed' && <PureBurst rect={rect} tile={ev.ko ? null : tile} at={at} hold={hold} seed={seed} />}

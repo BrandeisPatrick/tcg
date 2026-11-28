@@ -20,7 +20,7 @@ export type FxImpulseKind =
   | 'cast'    // gathering power: lift off the table, hang, slap down
   | 'wave'    // a shockwave passing underneath
   | 'slam'    // something stamped onto the card
-  | 'pull';   // dragged toward something (a black hole): it strains along `angle` for `duration`, then is let go
+  | 'pull';   // lifted toward something (a black hole) along `angle` for `duration`, then thrown down; with no angle, wound into what is under it (a web)
 
 export interface FxImpulse {
   kind: FxImpulseKind;
@@ -119,6 +119,10 @@ export function fromHere(keyframes: Kick['keyframes']): Record<string, (number |
 // `|| 0` folds a -0 (a zero component along a negative axis) into +0.
 const round = (v: number) => Math.round(v * 100) / 100 || 0;
 const flat = (n: number, v: number) => Array.from({ length: n }, () => v);
+
+/** How long a card lifted toward a black hole takes to be thrown back down
+ *  when it lets go: the last of a `pull`'s duration, seconds. */
+export const PULL_RELEASE = 0.2;
 
 /** The tile's reaction to an impulse. With no angle a blow comes straight
  *  down from the viewer's side, so the card is pressed into the table and
@@ -233,21 +237,45 @@ export function kickFor(impulse: FxImpulse): Kick {
         duration: 0.26,
       };
     case 'pull': {
-      // Dragged toward the thing: the card slides along the pull in jerks,
-      // its near edge lifting off the paper toward it and the card twisting
-      // as it strains — then it is let go, and drops back past where it lay.
-      const drag = [0, 0.5, 0.42, 0.7, 0.62, 0.88, 1, -0.32, 0];
-      const { x, y } = along(12 + 12 * strength, drag);
+      if (a == null) {
+        // Drawn down into what is under it (a web winding tight): the card
+        // is pressed into the table and wrung round with the winding, in
+        // jerks, and at the end yanked hard — then let go.
+        return {
+          keyframes: {
+            x: [0, 1.5, -1.5, 1, -1, 0.5, 0, 0], y: [0, 1, 1.5, 2, 2.5, 3, -1, 0],
+            rotate: [0, 2, 1.4, 4, 3.2, 6.5, -1.5, 0].map((r) => round(r * strength)),
+            scale: [1, 0.98, 0.985, 0.965, 0.97, 0.94, 1.02, 1],
+            rotateX: flat(8, 0), rotateY: flat(8, 0), [LIFT_VAR]: flat(8, 0),
+          },
+          duration: impulse.duration ?? 0.4,
+          times: [0, 0.18, 0.3, 0.5, 0.62, 0.9, 0.96, 1],
+        };
+      }
+      // Lifted toward the thing (a black hole): the card is jerked toward it
+      // and rises off the paper — growing and climbing the screen as it nears
+      // the lens, its near edge up toward it, turning slowly as it goes, as
+      // weightless things do — is drawn in hardest as the thing falls in, and
+      // is let go: thrown back down past where it lay, over the last
+      // `PULL_RELEASE` s of `duration`. `strength` is how far it is dragged
+      // (the card beneath the thing mostly just rises).
+      const drag = [0, 0.32, 0.26, 0.55, 0.72, 0.86, 1.08, -0.4, 0];
+      const climb = [0, 0.25, 0.22, 0.55, 0.75, 0.88, 1, -0.15, 0];
+      const { x, y } = along(10 + 26 * strength, drag);
+      const turn = ux >= 0 ? 1 : -1;
+      const duration = impulse.duration ?? 1.2;
+      const h = Math.max(0.5, 1 - PULL_RELEASE / duration);
+      const t = (f: number) => Math.round(f * 1000) / 1000;
       return {
         keyframes: {
-          x, y,
-          rotate: [0, -1.2, 1.4, -1.6, 1.7, -1.8, 1.2, 0, 0].map((r) => round(r * strength)),
-          scale: [1, 1.02, 1.015, 1.03, 1.025, 1.04, 1.05, 0.985, 1],
-          ...rock(16 * strength, drag),
-          [LIFT_VAR]: [0, 0.5, 0.45, 0.7, 0.65, 0.85, 1, 0.1, 0],
+          x, y: y.map((v, i) => round(v - 14 * climb[i])),
+          rotate: [0, -1.2, 1, 2.6, 3.8, 5, 6.5, -1.5, 0].map((r) => round(r * turn)),
+          scale: climb.map((c) => round(1 + 0.13 * c)),
+          ...rock(8 + 12 * strength, drag),
+          [LIFT_VAR]: climb.map((c) => round(Math.max(0, c))),
         },
-        duration: impulse.duration ?? 1.2,
-        times: [0, 0.16, 0.26, 0.42, 0.52, 0.72, 0.9, 0.96, 1],
+        duration,
+        times: [0, t(h * 0.1), t(h * 0.17), t(h * 0.4), t(h * 0.62), t(h * 0.84), t(h), t(h + (1 - h) * 0.4), 1],
       };
     }
   }

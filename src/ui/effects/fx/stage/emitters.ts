@@ -591,12 +591,19 @@ export function sigil(o: { at: Pt; r: number; color: string; alt?: string; z?: n
   }];
 }
 
-/** A web of light flung over the table from `at`. */
-export function web(o: { at: Pt; r: number; color: string; alt?: string; strands?: number; seed: number; life?: number; delay?: number }): Ent[] {
+/** A spiral web flung over the table from `at`: it shoots out over `pop` ms,
+ *  winds itself tight until `tight` ms, then fades over the rest of its
+ *  `life`. */
+export function web(o: {
+  at: Pt; r: number; color: string; alt?: string; deep?: string; strands?: number; seed: number;
+  pop?: number; tight?: number; life?: number; delay?: number;
+}): Ent[] {
+  const life = o.life ?? 1000;
   return [{
     t: 'web', x: o.at.x, y: o.at.y, r: o.r, strands: o.strands ?? 9,
-    color: o.color, alt: o.alt ?? FX_INK.cream, seed: seeded(o.seed)(),
-    age: 0, life: (o.life ?? 1000) * MS, delay: (o.delay ?? 0) * MS,
+    pop: (o.pop ?? 120) * MS, tight: Math.min(o.tight ?? 360, life * 0.7) * MS,
+    color: o.color, alt: o.alt ?? FX_INK.cream, deep: o.deep ?? '#16113f', seed: seeded(o.seed)(),
+    age: 0, life: life * MS, delay: (o.delay ?? 0) * MS,
   }];
 }
 
@@ -650,34 +657,74 @@ export function frostBurst(o: { at: Pt; r: number; seed: number; color?: string;
   ];
 }
 
-/** A vacuum grenade: the air round it is sucked in — a shockwave running
- *  backwards, motes drawn in from all round — and it pops into a web of
- *  light thrown over the card. The pull takes `pull` ms. */
-export function vortexPop(o: { at: Pt; r: number; color: string; seed: number; pull?: number; density?: number }): Ent[] {
+/** A vacuum grenade: the air round it is sucked in for `pull` ms — a
+ *  shockwave running backwards, motes and dust drawn in from all round — and
+ *  it pops into a spiral web thrown wide over the table (`r` is about half
+ *  the card it lands on; the web reaches well past the card). The web winds
+ *  itself tight round its catch for `tight` ms, matter dragged in along its
+ *  arms, and snaps tight: that is the blow. */
+export function vortexPop(o: {
+  at: Pt; r: number; color: string; hot?: string; deep?: string; seed: number; pull?: number; tight?: number; density?: number;
+}): Ent[] {
   const { at, r, color, seed, density } = o;
-  const T = o.pull ?? 260;
+  const hot = o.hot ?? FX_INK.cream;
+  const T = o.pull ?? 200;
+  const tight = o.tight ?? 340;
+  const span = r * 2.5;
   const rng = seeded(seed);
   const out: Ent[] = [
-    ...ring({ at, r0: r * 1.7, r1: r * 0.12, color, width: 4, life: T }),
-    ...ring({ at, r0: r * 1.25, r1: r * 0.1, color: FX_INK.cream, width: 2, life: T - 40, delay: 50 }),
+    ...ring({ at, r0: span * 1.1, r1: r * 0.12, color, width: 4, life: T }),
+    ...ring({ at, r0: span * 0.75, r1: r * 0.1, color: hot, width: 2, life: T - 40, delay: 50 }),
   ];
-  for (let i = 0; i < count(18, density); i++) {
+  // The air: motes from all round, and the table's dust, drawn into the middle.
+  for (let i = 0; i < count(16, density); i++) {
     const a = rng() * TAU;
-    const rr = r * (1.1 + rng() * 0.8);
+    const rr = span * (0.6 + rng() * 0.5);
     const z = 10 + rng() * 80;
     const life = T * MS * (0.8 + rng() * 0.2);
     out.push(particle({
       kind: 'ember', x: at.x + Math.cos(a) * rr, y: at.y + Math.sin(a) * rr, z,
-      vz: -z / life, gravity: 0, size: 2.4 + rng() * 1.8, color, alt: FX_INK.cream,
+      vz: -z / life, gravity: 0, size: 2.4 + rng() * 1.8, color, alt: hot,
       life, delay: T * MS - life, shape: rng(),
       orbit: { x: at.x, y: at.y, w: 8, pull: 3 / life },
     }));
   }
+  for (let i = 0; i < count(5, density); i++) {
+    const a = rng() * TAU;
+    const rr = span * (0.55 + rng() * 0.35);
+    const life = T * MS * (0.9 + rng() * 0.3);
+    out.push(particle({
+      kind: 'puff', x: at.x + Math.cos(a) * rr, y: at.y + Math.sin(a) * rr, z: 4,
+      vz: 20, gravity: 0, size: 12 + rng() * 8, color: 'rgba(196, 200, 236, 0.5)',
+      life, delay: Math.max(0, T * MS - life * 0.85), shape: rng(),
+      orbit: { x: at.x, y: at.y, w: 6, pull: 2.2 / life },
+    }));
+  }
+  // The pop: the web thrown wide, its flash and a breath of force.
   out.push(
-    ...flash({ at, r: r * 0.5, color, spikes: 8, seed: seed + 1, z: 16, life: 220, delay: T }),
-    ...web({ at, r: r * 1.5, color, seed: seed + 2, strands: 10, life: 1150, delay: T }),
-    ...dome({ at, r0: r * 0.2, r1: r * 1.25, color, life: 400, delay: T }),
-    ...sparks({ at, seed: seed + 3, count: 12, color, speed: [220, 500], density, delay: T }),
+    ...flash({ at, r: r * 0.55, color, alt: hot, spikes: 8, seed: seed + 1, z: 16, life: 220, delay: T }),
+    ...web({ at, r: span, color, alt: hot, deep: o.deep, seed: seed + 2, strands: 9, pop: 130, tight, life: tight + 820, delay: T }),
+    ...ring({ at, r0: r * 0.3, r1: span * 1.15, color, width: 3, life: 300, delay: T }),
+    ...sparks({ at, seed: seed + 3, count: 8, color, alt: hot, speed: [220, 460], lift: [80, 260], density, delay: T }),
+  );
+  // Matter caught in the web, dragged in along its arms as it winds tight.
+  for (let i = 0; i < count(14, density); i++) {
+    const a = rng() * TAU;
+    const rr = span * (0.7 + rng() * 0.35);
+    const life = (tight - 20) * MS * (0.7 + rng() * 0.3);
+    out.push(particle({
+      kind: 'ember', x: at.x + Math.cos(a) * rr, y: at.y + Math.sin(a) * rr, z: 3 + rng() * 10,
+      gravity: 0, size: 2 + rng() * 1.6, color: rng() > 0.4 ? color : hot, alt: hot,
+      life, delay: (T + tight - 20) * MS - life, shape: rng(),
+      orbit: { x: at.x, y: at.y, w: 4.5, pull: 2.4 / life },
+    }));
+  }
+  // The snap: the web pulled tight, a flash at its heart and a ring of it
+  // drawn in hard.
+  out.push(
+    ...flash({ at, r: r * 0.7, color, alt: hot, spikes: 10, seed: seed + 4, z: 12, life: 240, delay: T + tight }),
+    ...ring({ at, r0: span * 0.7, r1: r * 0.2, color: hot, width: 3, life: 200, delay: T + tight - 120 }),
+    ...embers({ at, seed: seed + 5, count: 10, color, alt: hot, radius: [r * 0.3, span * 0.5], lift: [60, 200], gravity: -40, delay: T + tight, density }),
   );
   return out;
 }
@@ -718,57 +765,124 @@ export function djinnWisps(o: { at: Pt; r: number; count: number; color: string;
   return out;
 }
 
-/** A black hole opening over the table at height `z`: the hole itself, and
- *  all its `life` matter spiralling in from round it — motes and grit drawn
- *  off the table. Times in ms. */
+/** Dynamo's singularity opening over the table at height `z`: the globe
+ *  itself (its arcs flung out for `burst` ms once it has fallen in at the end
+ *  of its `life`), and all its `life` what it pulls in — motes of light spiralling
+ *  down to it, grit and dust lifted off the paper beneath and wound up into
+ *  it, streaks of light falling straight in from all round, and the table
+ *  under it drawn in, ring after ring. Times in ms. */
 export function blackHole(o: {
-  at: Pt; z: number; r: number; color: string; hot: string; life: number; open?: number; close?: number; seed: number; delay?: number; density?: number;
+  at: Pt; z: number; r: number; color: string; hot: string; life: number; open?: number; close?: number; burst?: number;
+  seed: number; delay?: number; density?: number;
 }): Ent[] {
   const rng = seeded(o.seed);
   const life = o.life * MS;
   const open = (o.open ?? 300) * MS;
-  const close = (o.close ?? 240) * MS;
+  const close = (o.close ?? 260) * MS;
+  const burst = (o.burst ?? 0) * MS;
   const delay = (o.delay ?? 0) * MS;
+  const { at, r } = o;
   const out: Ent[] = [{
-    t: 'hole', x: o.at.x, y: o.at.y, z: o.z, r: o.r, open, close,
-    color: o.color, alt: o.hot, seed: rng(), age: 0, life, delay,
+    t: 'hole', x: at.x, y: at.y, z: o.z, r, open, close, burst,
+    color: o.color, alt: o.hot, seed: rng(), age: 0, life: life + burst, delay,
   }];
   const fall = 0.6;
   const window = Math.max(0.05, life - close - fall - open * 0.5);
-  for (let i = 0; i < count(40, o.density); i++) {
+  // Motes in the air round it, wound in to its rim — about a fifth of where
+  // they started — by the end of their fall, fading as they cross into it.
+  for (let i = 0; i < count(22, o.density); i++) {
     const a = rng() * TAU;
-    const rr = o.r * (3 + rng() * 2.8);
+    const rr = r * (3 + rng() * 2.8);
     const t0 = open * 0.5 + rng() * window;
-    const z = Math.max(4, o.z + (rng() - 0.6) * o.r * 2.4);
-    const grit = rng() < 0.25;
+    const z = Math.max(4, o.z + (rng() - 0.6) * r * 2.4);
     out.push(particle({
-      kind: grit ? 'scrap' : 'ember', x: o.at.x + Math.cos(a) * rr, y: o.at.y + Math.sin(a) * rr, z,
-      vz: (o.z - z) / fall, gravity: 0,
-      size: grit ? 3.5 + rng() * 2.5 : 2 + rng() * 2.6,
-      rot: rng() * TAU, spin: (rng() - 0.5) * 12, flip: rng() * TAU, tumble: 8 + rng() * 8,
-      color: grit ? poster.frame : rng() > 0.45 ? o.color : o.hot, alt: grit ? poster.paper : FX_INK.cream,
+      kind: 'ember', x: at.x + Math.cos(a) * rr, y: at.y + Math.sin(a) * rr, z,
+      vz: (o.z - z) / fall, gravity: 0, size: 2 + rng() * 2.6,
+      color: rng() > 0.45 ? o.color : o.hot, alt: FX_INK.cream,
       life: fall, delay: delay + t0, shape: rng(),
-      // Wound in to about a fifth of where it started — the rim — by the
-      // end of its fall, fading as it crosses into the dark.
-      orbit: { x: o.at.x, y: o.at.y, w: 4.5 + rng() * 2.5, pull: 1.6 / fall },
+      orbit: { x: at.x, y: at.y, w: 4.5 + rng() * 2.5, pull: 1.6 / fall },
     }));
+  }
+  // Grit and dust lifted off the paper round its foot, tumbling up into it.
+  const lift = 0.8;
+  const lifting = Math.max(0.05, life - close - lift - open * 0.3);
+  for (let i = 0; i < count(16, o.density); i++) {
+    const a = rng() * TAU;
+    const rr = r * (2.6 + rng() * 2.6);
+    const t0 = open * 0.3 + rng() * lifting;
+    const dust = rng() < 0.25;
+    out.push(particle({
+      kind: dust ? 'puff' : 'scrap', x: at.x + Math.cos(a) * rr, y: at.y + Math.sin(a) * rr, z: 1,
+      vz: (o.z - 1) / lift, gravity: 0,
+      size: dust ? 9 + rng() * 7 : 3 + rng() * 2.6,
+      rot: rng() * TAU, spin: (rng() - 0.5) * 10, flip: rng() * TAU, tumble: 6 + rng() * 8,
+      color: dust ? 'rgba(120, 104, 88, 0.42)' : rng() > 0.5 ? poster.frame : poster.paperBand, alt: poster.paper,
+      life: lift, delay: delay + t0, shape: rng(),
+      orbit: { x: at.x, y: at.y, w: 3 + rng() * 2, pull: 1.5 / lift },
+    }));
+  }
+  // Light falling straight in: streaks from all round, headed for its heart,
+  // going out as they reach its glass.
+  for (let i = 0; i < count(14, o.density); i++) {
+    const a = rng() * TAU;
+    const up = (rng() - 0.35) * 1.1;
+    const d = r * (3.6 + rng() * 2.4);
+    const dx = Math.cos(a) * Math.cos(up), dy = Math.sin(a) * Math.cos(up), dz = Math.sin(up);
+    const z = Math.max(3, o.z + dz * d);
+    const flight = 0.2 + rng() * 0.12;
+    const run = d - r * 1.15;
+    out.push(particle({
+      kind: 'spark', x: at.x + dx * d, y: at.y + dy * d, z,
+      vx: (-dx * run) / flight, vy: (-dy * run) / flight, vz: (o.z - z) * (run / d) / flight,
+      gravity: 0, size: 1.6 + rng() * 1.2,
+      color: rng() > 0.5 ? o.hot : o.color, alt: FX_INK.cream,
+      life: flight, delay: delay + open * 0.6 + rng() * (life - close - open * 0.6 - flight), shape: rng(),
+    }));
+  }
+  // The table under it drawn in, ring after ring.
+  for (let t = open * 0.6; t < life - close - 0.4; t += 0.34) {
+    out.push(...ring({ at, r0: r * 5.2, r1: r * 1.1, color: o.color, width: 2.4, life: 400, delay: (delay + t) / MS }));
   }
   return out;
 }
 
-/** Singularity: a black hole that opens, swallows for its `life` and
- *  collapses — then lets it all go in one flash, a shockwave racing out along
- *  the table and a ring of light lifting off. */
+/** Singularity: Dynamo's globe opens, swallows for its `life` and falls in on
+ *  itself — the table drawn in hard as it does — then lets it all go at once:
+ *  a white-hot flash, its broken arcs flung out (the hole's own `burst`), the
+ *  shockwave racing out along the table and a ring of light lifting off, its
+ *  stars spilled out over the table, the grit it held flung back down. */
 export function singularity(o: { at: Pt; z: number; r: number; color: string; hot: string; life: number; seed: number; density?: number }): Ent[] {
   const { at, z, r, color, hot, seed, density } = o;
   const end = o.life;
   return [
-    ...blackHole({ at, z, r, color, hot, life: o.life, seed, density }),
-    ...flash({ at, r: r * 1.6, color: hot, alt: '#ffffff', spikes: 12, seed: seed + 1, z, life: 320, delay: end - 20 }),
-    ...dome({ at, r0: r * 0.6, r1: r * 4.6, color, alt: hot, life: 560, delay: end }),
-    ...ring({ at, r0: r * 0.8, r1: r * 8, color, width: 8, life: 760, delay: end }),
+    ...blackHole({ at, z, r, color, hot, life: o.life, burst: 420, seed, density }),
+    // The inhale, as it falls in.
+    ...ring({ at, r0: r * 7, r1: r * 0.6, color: hot, width: 3.5, life: 240, delay: end - 250 }),
+    ...flash({ at, r: r * 1.3, color: hot, alt: '#ffffff', spikes: 12, seed: seed + 1, z, life: 280, delay: end - 10 }),
+    ...ring({ at, r0: r * 0.8, r1: r * 8.5, color, width: 8, life: 760, delay: end }),
     ...ring({ at, r0: r * 0.5, r1: r * 5.5, color: '#ffffff', width: 3, life: 620, z: z * 0.6, rise: 120, delay: end + 40 }),
     ...raised(sparks({ at, seed: seed + 2, count: 22, color: hot, alt: '#ffffff', speed: [320, 760], lift: [-120, 380], delay: end, density }), z),
-    ...raised(embers({ at, seed: seed + 3, count: 16, color, speed: [140, 320], lift: [40, 200], gravity: 60, delay: end, density }), z),
+    // Its stars, spilled: glints thrown out over the table, twinkling down.
+    ...raised(launch({ at, seed: seed + 3, count: 14, density, delay: end }, { speed: [160, 420], lift: [60, 320], size: [3.2, 5.4], spread: TAU, stagger: 40 }, (rng, base) => particle({
+      kind: 'star', ...base, gravity: 420, drag: 1.6, bounce: 0.2,
+      rot: rng() * TAU, spin: (rng() - 0.5) * 8, flip: 0, tumble: (rng() - 0.5) * 6,
+      color: rng() > 0.5 ? hot : color, alt: '#ffffff', life: 0.8 + rng() * 0.45,
+    })), z),
+    ...raised(chads({ at, seed: seed + 4, count: 10, colors: [poster.frame, poster.paperBand, color], speed: [200, 420], lift: [-60, 260], delay: end + 10, density }), z),
+  ];
+}
+
+/** A card the singularity let go of, thrown back down onto the table: dust
+ *  blown out from under it all round, grit and torn print kicked up, a ring
+ *  of its light along the paper and a few sparks of it. `r` is about half the
+ *  card's width. */
+export function thrownDown(o: { at: Pt; r: number; color: string; hot: string; seed: number; delay?: number; density?: number }): Ent[] {
+  const { at, r, color, hot, seed, density } = o;
+  const delay = o.delay ?? 0;
+  return [
+    ...puffs({ at, seed, count: 9, ring: r * 0.9, speed: [120, 240], lift: [10, 50], size: [12, 20], life: [0.45, 0.75], color: 'rgba(120, 104, 88, 0.5)', delay, density }),
+    ...chads({ at, seed: seed + 1, count: 6, colors: [poster.frame, poster.paperBand, color], speed: [90, 240], lift: [200, 420], delay, density }),
+    ...ring({ at, r0: r * 0.7, r1: r * 2.2, color, width: 4, life: 460, delay }),
+    ...sparks({ at, seed: seed + 2, count: 7, color: hot, alt: '#ffffff', speed: [180, 420], lift: [160, 380], delay, density }),
   ];
 }
