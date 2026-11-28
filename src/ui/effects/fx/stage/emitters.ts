@@ -1137,15 +1137,18 @@ export function singularity(o: { at: Pt; z: number; r: number; color: string; ho
     ...blackHole({ at, z, r, color, hot, life: o.life, burst: 420, seed, density }),
     // The inhale, as it falls in.
     ...ring({ at, r0: r * 7, r1: r * 0.6, color: hot, width: 3.5, life: 240, delay: end - 250 }),
-    ...flash({ at, r: r * 1.3, color: hot, alt: '#ffffff', spikes: 12, seed: seed + 1, z, life: 280, delay: end - 10 }),
+    // A white-hot heart at the hole only: the bloom over the line is amber,
+    // with shape (the arcs, the shockwave), so the cards and their numbers
+    // read through it.
+    ...flash({ at, r: r * 0.6, color, alt: hot, spikes: 12, seed: seed + 1, z, life: 200, delay: end - 10 }),
     ...ring({ at, r0: r * 0.8, r1: r * 8.5, color, width: 8, life: 760, delay: end }),
-    ...ring({ at, r0: r * 0.5, r1: r * 5.5, color: '#ffffff', width: 3, life: 620, z: z * 0.6, rise: 120, delay: end + 40 }),
-    ...raised(sparks({ at, seed: seed + 2, count: 22, color: hot, alt: '#ffffff', speed: [320, 760], lift: [-120, 380], delay: end, density }), z),
+    ...ring({ at, r0: r * 0.5, r1: r * 5.5, color: hot, width: 3, life: 620, z: z * 0.6, rise: 120, delay: end + 40 }),
+    ...raised(sparks({ at, seed: seed + 2, count: 16, color, alt: hot, speed: [320, 760], lift: [-120, 380], delay: end, density }), z),
     // Its stars, spilled: glints thrown out over the table, twinkling down.
     ...raised(launch({ at, seed: seed + 3, count: 14, density, delay: end }, { speed: [160, 420], lift: [60, 320], size: [3.2, 5.4], spread: TAU, stagger: 40 }, (rng, base) => particle({
       kind: 'star', ...base, gravity: 420, drag: 1.6, bounce: 0.2,
       rot: rng() * TAU, spin: (rng() - 0.5) * 8, flip: 0, tumble: (rng() - 0.5) * 6,
-      color: rng() > 0.5 ? hot : color, alt: '#ffffff', life: 0.8 + rng() * 0.45,
+      color: rng() > 0.5 ? hot : color, alt: hot, life: 0.8 + rng() * 0.45,
     })), z),
     ...raised(chads({ at, seed: seed + 4, count: 10, colors: [poster.frame, poster.paperBand, color], speed: [200, 420], lift: [-60, 260], delay: end + 10, density }), z),
   ];
@@ -1162,6 +1165,6 @@ export function thrownDown(o: { at: Pt; r: number; color: string; hot: string; s
     ...puffs({ at, seed, count: 9, ring: r * 0.9, speed: [120, 240], lift: [10, 50], size: [12, 20], life: [0.45, 0.75], color: 'rgba(120, 104, 88, 0.5)', delay, density }),
     ...chads({ at, seed: seed + 1, count: 6, colors: [poster.frame, poster.paperBand, color], speed: [90, 240], lift: [200, 420], delay, density }),
     ...ring({ at, r0: r * 0.7, r1: r * 2.2, color, width: 4, life: 460, delay }),
-    ...sparks({ at, seed: seed + 2, count: 7, color: hot, alt: '#ffffff', speed: [180, 420], lift: [160, 380], delay, density }),
+    ...sparks({ at, seed: seed + 2, count: 6, color, alt: hot, speed: [180, 420], lift: [160, 380], delay, density }),
   ];
 }

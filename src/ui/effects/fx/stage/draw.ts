@@ -696,6 +696,15 @@ function underLight(ctx: Ctx, cam: Camera, e: Ent): void {
       return;
     case 'hole': {
       // Light falls into it: the table under it and the air round it go dark.
+      if (e.age >= e.life - e.burst) {
+        // Let go: the dark it held spreads with its flung arcs and fades, so
+        // the release keeps its amber on the cream instead of burning white.
+        const u = Math.min(1, (e.age - (e.life - e.burst)) / Math.max(0.05, e.burst));
+        const c = project(cam, e.x, e.y, e.z);
+        ctx.globalAlpha = 0.6 * (1 - u);
+        dab(ctx, '#0b0714', c.x, c.y, e.r * c.k * (4 + 5 * u));
+        return;
+      }
       const s = holeSize(e);
       if (s <= 0.02) return;
       const c = project(cam, e.x, e.y, e.z);
@@ -1848,7 +1857,7 @@ function lightHole(ctx: Ctx, cam: Camera, e: Hole): void {
   if (closing > 0.3) {
     const v = (closing - 0.3) / 0.7;
     ctx.globalAlpha = v;
-    put(ctx, glow(e.alt), c.x, c.y, e.r * c.k * (0.4 + v * 1.1));
+    put(ctx, glow(e.alt), c.x, c.y, e.r * c.k * (0.4 + v * 0.7));
   }
 }
 

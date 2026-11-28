@@ -240,8 +240,7 @@ export function SingularityBlow({ sig, rect, at, hold, seed, z = 80 }: { sig: Ho
   }))));
   return (
     <Fixed rect={rect} clip z={z}>
-      <Wash color={sig.color} peak={0.55} at={at} dur={hold * 0.7} radial holdFrac={0.3} />
-      <Wash color={FX_INK.cream} peak={0.45} at={at} dur={200} radial />
+      <Wash color={sig.color} peak={0.4} at={at} dur={hold * 0.7} radial holdFrac={0.3} />
       <Wash color={HOLE_NIGHT} peak={0.3} at={at + 140} dur={hold * 0.7} radial holdFrac={0.4} />
     </Fixed>
   );
