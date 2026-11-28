@@ -29,14 +29,14 @@ import { heroAbilities } from '@/engine/query';
 import { poster } from '../../poster';
 import { FX_INK, FX_TIMING, TAG_INFO } from './fxCatalog';
 import type { FxTimeline } from './fxTimeline';
-import { FxImpulseContext } from './FxImpulse';
+import { FxImpulseContext, PULL_RELEASE } from './FxImpulse';
 import { useFxCalm } from './FxMotionContext';
 import { type Pt, type Rect, angleOf, center, clamp, seeded } from './geometry';
-import { Fixed, Numeral, Wash, numeralSize, sec } from './primitives';
-import { LOB_FLIGHT, type Signature, VORTEX_PULL } from './signatures';
+import { Fixed, FxCardContext, Numeral, Wash, numeralSize, sec } from './primitives';
+import { LOB_FLIGHT, type Signature, VORTEX_PULL, VORTEX_SUCK } from './signatures';
 import { useStage } from './stage/FxStage';
 import {
-  bloodSpray, bolt, djinnWisps, embers, essenceBurst, essenceDraw, fireball, firePool, flaskBurst, frostBurst, lob, pillar, ring, sigil, singularity, vortexPop,
+  bloodSpray, bolt, djinnWisps, embers, essenceBurst, essenceDraw, fireball, firePool, flaskBurst, frostBurst, lob, pillar, ring, sigil, singularity, thrownDown, vortexPop,
 } from './stage/emitters';
 
 type Bomb = Extract<Signature, { kind: 'bomb' }>;
@@ -86,6 +86,7 @@ export function SignatureCast({ sig, cast, at, timeline, rects }: {
           lead={sig.head === 'glob' && casterRect ? FX_TIMING.castCharge : 0} />
       ))}
       {casterRect && sig.flavor === 'essence' && <EssenceWindUp rect={casterRect} at={at} sig={sig} seed={cast.seq} cost={cost} />}
+      {sig.flavor === 'vortex' && landings.map((l) => <VortexSnare key={`snare-${l.iid}`} iid={l.iid} at={l.at} />)}
     </>
   );
 }
@@ -135,8 +136,11 @@ function EssenceWindUp({ rect, at, sig, seed, cost }: { rect: Rect; at: number; 
 }
 
 /** Singularity: a bolt off the caster to a point over the enemy line, where
- *  a black hole opens and hangs, swallowing; the cards it is over are dragged
- *  toward it and the table rumbles; it collapses as the first blow lands. */
+ *  Dynamo's globe opens and hangs, swallowing — a night of amber stars in
+ *  dark glass, ringed by broken arcs — while the light round it goes and the
+ *  table rumbles. The cards it is over are lifted off the table toward it,
+ *  turning as they rise, and as it falls in on itself and lets go (the first
+ *  blow) they are thrown back down. */
 function SingularityCast({ sig, cast, at, landings, casterRect }: {
   sig: Hole; cast: CastFx; at: number; landings: { iid: string; rect: Rect; at: number }[]; casterRect?: Rect;
 }) {
@@ -147,33 +151,91 @@ function SingularityCast({ sig, cast, at, landings, casterRect }: {
     y: landings.reduce((s, l) => s + center(l.rect).y, 0) / landings.length,
   };
   const width = landings.reduce((s, l) => s + l.rect.width, 0) / landings.length;
-  const r = clamp(width * 0.21, 18, 40);
+  const r = clamp(width * 0.36, 24, 60);
   // Low over the cards: height climbs the screen, and much higher would lift
   // it clear of the line it is swallowing.
-  const z = clamp(width * 0.3, 30, 60);
+  const z = clamp(width * 0.36, 32, 70);
   const openAt = at + FX_TIMING.castCharge + 160;
-  const pullAt = openAt + 220;
+  const pullAt = openAt + 160;
   useStage((s) => {
     if (casterRect) {
       s.at(openAt - 200, (stage) => stage.add(bolt({ from: center(casterRect), to: hole, color: sig.color, alt: sig.hot, dur: 210, size: 8, z1: z, arc: 30, ease: 1.3 })));
     }
     s.at(openAt, (stage) => {
-      stage.add(singularity({ at: hole, z, r, color: sig.color, hot: sig.hot, life: first - openAt, seed: cast.seq, density: stage.density }));
-      stage.shake(0.4);
+      // Its life is short of the first blow by the frames the world is held
+      // for at the pinch (below) and a little more, so it lets go just as the
+      // first blow lands.
+      stage.add(singularity({ at: hole, z, r, color: sig.color, hot: sig.hot, life: first - openAt - PINCH - 40, seed: cast.seq, density: stage.density }));
+      stage.shake(0.45);
     });
-    // The table rumbles while it swallows.
-    for (let t = pullAt; t < first - 120; t += 160) s.at(t, (stage) => stage.shake(0.16));
-    s.at(first - 20, (stage) => { stage.shake(1); stage.hold(90); });
+    // The table rumbles while it swallows, harder as it goes.
+    for (let t = pullAt; t < first - 260; t += 150) {
+      const u = (t - pullAt) / Math.max(1, first - 260 - pullAt);
+      s.at(t, (stage) => stage.shake(0.12 + 0.12 * u));
+    }
+    // It falls in on itself: the table lurches toward it, the world hangs
+    // still a moment at the pinch, and it lets go.
+    s.at(first - 240, (stage) => stage.shake(0.35));
+    s.at(first - PINCH - 100, (stage) => stage.hold(PINCH));
+    s.at(first, (stage) => stage.shake(1));
   });
   useEffect(() => {
     if (!bus) return;
-    const timers = landings.map((l) => setTimeout(() => bus.emit(l.iid, {
-      kind: 'pull', angle: angleOf(center(l.rect), hole), strength: 1, duration: Math.max(0.3, (first - pullAt) / 1000),
-    }), pullAt));
+    const timers = landings.map((l) => {
+      const c = center(l.rect);
+      // A card far from it is dragged hard across the table; the one beneath
+      // it mostly just rises.
+      const reach = clamp(Math.hypot(hole.x - c.x, hole.y - c.y) / Math.max(1, l.rect.width), 0.15, 1);
+      return setTimeout(() => bus.emit(l.iid, {
+        // Held up until it lets go, then thrown down (a blow landing then
+        // takes the card over from wherever it is).
+        kind: 'pull', angle: angleOf(c, hole), strength: reach, duration: Math.max(0.3, (first - pullAt) / 1000 + PULL_RELEASE),
+      }), pullAt);
+    });
     return () => timers.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bus]);
-  return null;
+  // The light drains out of the cards it hangs over, toward it — a print, so
+  // it still tells the story under calm motion.
+  return (
+    <>
+      {landings.map((l) => {
+        const c = center(l.rect);
+        const ox = clamp(50 + ((hole.x - c.x) / l.rect.width) * 60, 0, 100);
+        const oy = clamp(50 + ((hole.y - c.y) / l.rect.height) * 60, 0, 100);
+        return (
+          <FxCardContext.Provider key={l.iid} value={l.iid}>
+            <Fixed rect={l.rect} clip z={79}>
+              <Wash color={HOLE_NIGHT} peak={0.5} at={openAt} dur={first - openAt + 260} radial holdFrac={0.8} origin={`${ox.toFixed(0)}% ${oy.toFixed(0)}%`} />
+            </Fixed>
+          </FxCardContext.Provider>
+        );
+      })}
+    </>
+  );
+}
+
+/** How long the world hangs still as the singularity pinches shut, ms. */
+const PINCH = 110;
+
+/** The night the singularity drains a card to. */
+const HOLE_NIGHT = '#0d0a22';
+
+/** Singularity's blow on one card: the globe has let it go and it is thrown
+ *  back down onto the table — dust blown out from under it, grit kicked up —
+ *  with the globe's amber light flaring on its print and draining away. (The
+ *  blast is the globe's own, over the line: SingularityCast.) */
+export function SingularityBlow({ sig, rect, at, hold, seed, z = 80 }: { sig: Hole; rect: Rect; at: number; hold: number; seed: number; z?: number }) {
+  useStage((s) => s.at(at, (stage) => stage.add(thrownDown({
+    at: center(rect), r: rect.width / 2, color: sig.color, hot: sig.hot, seed, density: stage.density,
+  }))));
+  return (
+    <Fixed rect={rect} clip z={z}>
+      <Wash color={sig.color} peak={0.55} at={at} dur={hold * 0.7} radial holdFrac={0.3} />
+      <Wash color={FX_INK.cream} peak={0.45} at={at} dur={200} radial />
+      <Wash color={HOLE_NIGHT} peak={0.3} at={at + 140} dur={hold * 0.7} radial holdFrac={0.4} />
+    </Fixed>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -203,7 +265,10 @@ export function BombBlast({ sig, rect, at, hold, seed, crowd = 1, z = 80 }: {
         });
         break;
       case 'vortex':
-        s.at(at - VORTEX_PULL, (stage) => stage.add(vortexPop({ at: c, r, color: sig.color, seed, pull: VORTEX_PULL, density: stage.density * share })));
+        s.at(at - VORTEX_PULL, (stage) => stage.add(vortexPop({
+          at: c, r, color: sig.color, hot: sig.hot, deep: VORTEX_DEEP, seed, pull: VORTEX_SUCK, tight: VORTEX_PULL - VORTEX_SUCK, density: stage.density * share,
+        })));
+        s.at(at - VORTEX_PULL + VORTEX_SUCK, (stage) => stage.shake(0.25));
         break;
       case 'fire':
         s.at(at, (stage) => {
@@ -256,23 +321,79 @@ export function BombBlast({ sig, rect, at, hold, seed, crowd = 1, z = 80 }: {
           }}
         />
       )}
-      {sig.flavor === 'vortex' && (
-        // The print is wound in toward the middle as the air is pulled out.
-        <motion.div
-          initial={{ opacity: 0, rotate: 0, scale: 1.5 }}
-          animate={{ opacity: [0, 0.85, 0], rotate: [0, 420], scale: [1.5, 0.3] }}
-          transition={{ duration: sec(VORTEX_PULL + 60), delay: sec(at - VORTEX_PULL), ease: 'easeIn', times: [0, 0.6, 1] }}
-          style={{
-            position: 'absolute', left: '50%', top: '50%', width: w * 1.2, height: w * 1.2, marginLeft: -w * 0.6, marginTop: -w * 0.6,
-            borderRadius: '50%',
-            background: `conic-gradient(from 0deg, transparent, ${sig.color}cc, transparent 30%, ${sig.color}cc 55%, transparent 70%, ${sig.color}cc 90%, transparent)`,
-            maskImage: 'radial-gradient(circle, black 30%, transparent 70%)',
-            WebkitMaskImage: 'radial-gradient(circle, black 30%, transparent 70%)',
-          }}
-        />
-      )}
+      {sig.flavor === 'vortex' && <VortexPrint sig={sig} w={w} at={at} hold={hold} seed={seed} />}
     </Fixed>
   );
+}
+
+/** Vortex Web's indigo, the deep its web is strung on. */
+const VORTEX_DEEP = '#16113f';
+
+/** What Vortex Web prints on its catch: the card goes the deep indigo of the
+ *  item's art while the web is wound round it. Under calm motion, when the
+ *  stage throws no web, the web itself is printed there — a spiral of arms
+ *  and threads that turns as it tightens — so the card still tells it. */
+function VortexPrint({ sig, w, at, hold, seed }: { sig: Bomb; w: number; at: number; hold: number; seed: number }) {
+  const calm = useFxCalm();
+  const pop = at - VORTEX_PULL + VORTEX_SUCK;
+  const tight = VORTEX_PULL - VORTEX_SUCK;
+  return (
+    <>
+      <Wash color={VORTEX_DEEP} peak={0.55} at={pop} dur={tight + hold * 0.6} radial holdFrac={0.6} />
+      {calm && (
+        <motion.svg
+          viewBox="-50 -50 100 100" width={w * 1.3} height={w * 1.3}
+          initial={{ opacity: 0, rotate: 0, scale: 1.1 }}
+          animate={{ opacity: [0, 1, 1, 0], rotate: [0, 70, 80], scale: [1.1, 0.8, 0.8] }}
+          transition={{ duration: sec(tight + hold * 0.6), delay: sec(pop), times: [0, 0.1, 0.6, 1] }}
+          style={{ position: 'absolute', left: '50%', top: '50%', marginLeft: -w * 0.65, marginTop: -w * 0.65, overflow: 'visible' }}
+        >
+          <path d={spiralWebPath(seed)} fill="none" stroke={sig.color} strokeWidth={1.6} strokeLinecap="round" />
+        </motion.svg>
+      )}
+    </>
+  );
+}
+
+/** A spiral web in a 100-unit box round 0,0: nine arms curving out of the
+ *  middle, trailing, and the threads strung between them. */
+function spiralWebPath(seed: number): string {
+  const rng = seeded(seed);
+  const N = 9;
+  const arms = Array.from({ length: N }, (_, i) => (i / N) * Math.PI * 2 + (rng() - 0.5) * 0.25);
+  const pt = (i: number, u: number) => {
+    const a = arms[i] - 2 * Math.pow(u, 0.85);
+    return [Math.cos(a) * 46 * u, Math.sin(a) * 46 * u];
+  };
+  const f = (v: number) => v.toFixed(1);
+  let d = '';
+  for (let i = 0; i < N; i++) {
+    for (let k = 0; k <= 12; k++) {
+      const [x, y] = pt(i, 0.04 + (k / 12) * 0.96);
+      d += `${k ? 'L' : 'M'} ${f(x)} ${f(y)} `;
+    }
+  }
+  for (const u of [0.2, 0.36, 0.53, 0.71, 0.9]) {
+    for (let i = 0; i < N; i++) {
+      const [x0, y0] = pt(i, u);
+      const [x1, y1] = pt((i + 1) % N, u);
+      d += `M ${f(x0)} ${f(y0)} Q ${f((x0 + x1) * 0.4)} ${f((y0 + y1) * 0.4)} ${f(x1)} ${f(y1)} `;
+    }
+  }
+  return d;
+}
+
+/** Vortex Web wound tight round its catch: the card is wrung into the table
+ *  with the winding, from the pop until the web snaps. */
+function VortexSnare({ iid, at }: { iid: string; at: number }) {
+  const bus = useContext(FxImpulseContext);
+  useEffect(() => {
+    if (!bus) return;
+    const t = setTimeout(() => bus.emit(iid, { kind: 'pull', strength: 1, duration: (VORTEX_PULL - VORTEX_SUCK) / 1000 }), at - VORTEX_PULL + VORTEX_SUCK);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bus]);
+  return null;
 }
 
 /** Spirit Burn's gold: the heart of its fire, and the eye's iris. */

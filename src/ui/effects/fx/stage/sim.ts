@@ -255,27 +255,33 @@ export interface Sigil extends Timed {
   seed: number;
 }
 
-/** A black hole hanging over the table: a core of dark with a ring of light
- *  hugging it, a disk of matter seen almost edge on wheeling round it, and
- *  the far side of that disk bent up over its top. It opens over `open`
- *  seconds and collapses to nothing over the last `close`. */
+/** Dynamo's singularity hanging over the table: a globe of dark glass with
+ *  his night inside it — a nebula of `color` and stars turning at their own
+ *  depths — lit at its rim, and broken arcs of matter wheeling round it, each
+ *  at its own tilt and speed. It opens over `open` seconds, falls in on
+ *  itself over `close`, and in its last `burst` seconds, the globe gone, its
+ *  arcs are flung out. */
 export interface Hole extends Timed {
   t: 'hole';
   x: number; y: number; z: number;
   r: number;
-  open: number; close: number;
+  open: number; close: number; burst: number;
   color: string; alt: string;
   seed: number;
 }
 
-/** A web of light thrown across the table: strands shot out from its middle
- *  and threads strung between them. */
+/** Vortex Web: a spiral web thrown over the table — curved arms winding out
+ *  of its middle with threads strung between them — that shoots out over its
+ *  first `pop` seconds, winds itself tight until `tight` (turning, its arms
+ *  curling in, the whole drawn smaller), snaps, and fades. `deep` is the
+ *  indigo it darkens the table to. */
 export interface Web extends Timed {
   t: 'web';
   x: number; y: number;
   r: number;
   strands: number;
-  color: string; alt: string;
+  pop: number; tight: number;
+  color: string; alt: string; deep: string;
   seed: number;
 }
 

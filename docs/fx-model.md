@@ -122,8 +122,9 @@ hands both to:
   (a column of light), a **wall** (a curtain of light standing on a line,
   tallest in its middle), **lightning** (a jagged path through the air that
   forks), a **sigil** (a ring of runes on the table or level over it, a star
-  inside turning the other way), a **web** (strands shot out from a middle,
-  threads strung between them) and a **hole** (a black hole: see signature
+  inside turning the other way), a **web** (Vortex Web's spiral: curved arms
+  winding out of a middle, threads strung between them, that shoots out and
+  winds itself tight) and a **hole** (Dynamo's singularity: see signature
   moves, below) — and the recipes built from them. FX components stay declarative:
   they book cues with `useStage` ("sparks at the impact, the shatter 300 ms
   later") and unmounting cancels what has not fired. The loop runs only while
@@ -175,7 +176,11 @@ hands both to:
   **kill** rocks further and twists, a **shooter** comes up and kicks back
   with every round, a **caster** lifts while it gathers power and slaps back
   down, a **shockwave** bobs every card it passes under (nearer = sooner and
-  harder), a **sticker** slammed on lands with a thud. `kickFor` is pure;
+  harder), a **sticker** slammed on lands with a thud, a card **pulled**
+  toward a black hole is lifted off the table toward it (growing, climbing
+  the screen, turning slowly) and thrown back down as it lets go, and one
+  caught in a web is pressed into the table and wrung round as the web
+  winds tight. `kickFor` is pure;
   `tests/ui/fx-impulse.spec.ts` pins the shapes. The overlays printed on a
   card ride the same kick (`FxCardContext` → `Fixed`), so a wash or a bullet
   hole stays on the card as it tips.
@@ -315,9 +320,17 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   it: a star of cold racing down six arms, spikes of ice that erupt out of the
   card, stand an instant and shatter, a freezing cloud that rolls out low and
   hangs, rime over the card, and frost growing over the paper as a
-  six-armed snowflake (his heal lands after it, not while it flies); Vortex
-  Web's vacuum grenade lands, sucks the air in for 260 ms (a
-  shockwave running backwards, motes drawn in) and pops into a web of light;
+  six-armed snowflake (his heal lands after it, not while it flies); Vortex Web's vacuum grenade lands, sucks the air in for 200 ms (a
+  shockwave running backwards, motes and the table's dust drawn in) and pops
+  into a web drawn as the item's art draws it — curved arms winding out of
+  its middle, threads strung between them sagging toward it, broad bands of
+  the vortex wheeling round outside, periwinkle on the deep indigo it
+  darkens the table to — thrown wide, well past the card. The web then winds
+  itself tight round its catch for 340 ms (it turns, its arms curl in, it
+  draws smaller, matter is dragged in along it, and the card is wrung into
+  the table: the `pull` impulse with no direction) and snaps tight: the blow.
+  The card is printed indigo while it is wound (and, under calm motion, with
+  the web itself);
   Alchemical Fire throws a flask of pink glass at every enemy (a lathed
   bottle with a cork, the dragon a dark flat on its belly, the fire inside it
   glowing through), which shatters into glass and fire in the item art's
@@ -336,15 +349,26 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   bubble of light over it to wash the fire out. A flame is two fills (its
   body, its heart) and its smoke, and bombs that go off together (a flask at
   every enemy) share about one blast's worth of fire between them.
-  **Singularity** opens a black hole low over the enemy line — a core of dark
-  that swallows the light round it, a ring of light hugging it, a disk of
-  matter seen nearly edge on wheeling round it (its far half drawn before the
-  core hides it, its near half after, and the far half's light bent up over
-  the top), matter spiralling in — while the enemy cards are dragged toward
-  it (the `pull` impulse) and the table rumbles; it collapses into one blast
-  as the first blow lands. The timeline gives each the time it needs
+  **Singularity** is what is in Dynamo's dome, as his ability's icon draws
+  it: a globe of dark glass hung low over the enemy line with his night
+  inside it — an amber nebula turning, stars on three shells turning at their
+  own speeds and twinkling, two round lenses deep in it like his goggles —
+  the lamp caught on its glass, and broken arcs of matter wheeling round it,
+  each in its own tilted plane (the part of an arc behind the globe is drawn
+  before it, the part in front after). Light streams straight into it, motes
+  spiral down to it, grit and dust are lifted off the paper beneath and wound
+  up into it, the table under it is drawn in ring after ring and goes dark,
+  and the cards' prints drain toward it. The enemy cards are lifted off the
+  table toward it (the `pull` impulse), turning as they rise, while the
+  table rumbles harder; it falls in on itself to a white-hot point, the
+  world hangs still a moment at the pinch, and it lets go just as the first
+  blow lands: a flash, its arcs flung out, the shockwave along the table and
+  a ring of light lifting off, its stars spilled over the table and its grit
+  flung back down. Each card is thrown back down onto the table — dust blown
+  out from under it, its print flaring amber (`SingularityBlow`, in place of
+  the spirit burst). The timeline gives each the time it needs
   (`signatureLead`: a lob 300 ms more than a bolt, Essence Bomb 300 + its arm
-  time, a vacuum grenade 560, a black hole 1200).
+  time, a vacuum grenade 840, a black hole 1200).
 - **the ultimate** (`UltMomentFlash.tsx`) — the name plate is dropped onto
   the table from above; where it lands every card bobs, a shockwave rolls
   out and speed lines burst from behind it.

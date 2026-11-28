@@ -678,8 +678,17 @@ function underLight(ctx: Ctx, cam: Camera, e: Ent): void {
       const sh = shadowOf(e.x, e.y, e.z);
       ctx.globalAlpha = 0.5 * Math.min(1, s);
       dab(ctx, '#000000', sh.x, sh.y, e.r * s * 3.2, e.r * s * 2.6);
-      ctx.globalAlpha = 0.62 * Math.min(1, s);
-      dab(ctx, '#05030a', c.x, c.y, e.r * s * c.k * 4.2);
+      ctx.globalAlpha = 0.66 * Math.min(1, s);
+      dab(ctx, '#05030a', c.x, c.y, e.r * s * c.k * 5);
+      return;
+    }
+    case 'web': {
+      // The deep indigo the web is strung on, as in the item's art.
+      const { shoot, wind, shown } = webState(e);
+      if (shown <= 0.02) return;
+      const rr = e.r * (0.5 + 0.85 * shoot) * (1 - 0.2 * wind);
+      ctx.globalAlpha = shown * Math.min(1, shoot * 1.5);
+      put(ctx, deepPool(e.deep), e.x, e.y, rr);
       return;
     }
   }
@@ -1370,24 +1379,93 @@ function holeSize(e: Hole): number {
     const v = t / e.open - 1;
     return 1 + 2.4 * v * v * v + 1.4 * v * v;
   }
-  const closeAt = e.life - e.close;
+  const closeAt = e.life - e.burst - e.close;
   if (t < closeAt) return 1 + 0.04 * Math.sin(t * 9);
   const v = Math.min(1, (t - closeAt) / e.close);
   return 1 - v * v;
 }
 
-/** A black hole. The disk of matter round it is drawn in two halves — the
- *  far half before the core hides what is behind it, the near half after —
- *  and the far half's light, bent over the top of the core, is the arc that
- *  crowns it. A knot or two races round each lane of the disk, brightest on
- *  the side coming at the viewer. */
+/** The dark glass of Dynamo's globe, at its heart and at its rim. */
+const HOLE_GLASS = ['#030208', '#0b0a1c'] as const;
+
+/** The night inside Dynamo's globe: a two-armed nebula of `color`, hot at its
+ *  heart and rust at its edges, fading out before it reaches the glass. */
+function nebula(color: string, hot: string): HTMLCanvasElement {
+  return sprite(`nebula|${color}|${hot}`, 128, (g, s) => {
+    const h = s / 2;
+    const rng = seeded(71);
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 70; i++) {
+      const arm = i % 2;
+      const t = rng();
+      const ang = arm * Math.PI + t * 3.4 + (rng() - 0.5) * 0.7;
+      const rad = s * (0.03 + t * 0.36) + (rng() - 0.5) * s * 0.05;
+      const x = h + Math.cos(ang) * rad;
+      const y = h + Math.sin(ang) * rad;
+      const br = s * (0.05 + rng() * 0.09) * (1 - t * 0.45);
+      const ink = t < 0.22 ? hot : rng() < 0.22 ? '#b5482e' : color;
+      const grad = g.createRadialGradient(x, y, 0, x, y, br);
+      grad.addColorStop(0, withAlpha(ink, 0.16 + rng() * 0.2));
+      grad.addColorStop(1, withAlpha(ink, 0));
+      g.fillStyle = grad;
+      g.fillRect(x - br, y - br, br * 2, br * 2);
+    }
+    // Dust in it: grains of light.
+    for (let i = 0; i < 90; i++) {
+      const a = rng() * TAU;
+      const rad = s * 0.42 * Math.sqrt(rng());
+      g.fillStyle = withAlpha(rng() < 0.5 ? hot : color, 0.25 + rng() * 0.5);
+      g.fillRect(h + Math.cos(a) * rad, h + Math.sin(a) * rad, 1, 1);
+    }
+    g.globalCompositeOperation = 'destination-in';
+    const edge = g.createRadialGradient(h, h, s * 0.18, h, h, s * 0.5);
+    edge.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    edge.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = edge;
+    g.fillRect(0, 0, s, s);
+  });
+}
+
+/** One broken arc of matter round the globe: its radius (of the globe's), the
+ *  tilt of its plane away from facing the lens and which way it leans, how
+ *  fast it wheels (rad/s), how much of the circle it covers and where, and
+ *  how thick it is (of the globe's radius). */
+interface HoleArc { rho: number; tilt: number; lean: number; speed: number; span: number; phase: number; width: number; hot: boolean }
+
+function holeArcs(seed: number): HoleArc[] {
+  const rng = seeded(Math.floor(seed * 1e6) + 17);
+  return Array.from({ length: 7 }, (_, i) => ({
+    rho: 1.25 + i * 0.16 + rng() * 0.08,
+    tilt: 0.2 + rng() * 0.85,
+    lean: rng() * TAU,
+    // All one way bar one, the inner ones faster.
+    speed: (i === 4 ? -1 : 1) * (3.4 - i * 0.32) * (0.8 + rng() * 0.4),
+    span: 0.8 + rng() * 1.5,
+    phase: rng() * TAU,
+    width: 0.24 - i * 0.02,
+    hot: i < 2 || rng() < 0.25,
+  }));
+}
+
+/** Dynamo's singularity: a globe of dark glass with his night inside it — a
+ *  nebula of amber turning one way and the stars turning at their own depths,
+ *  twinkling — the lamp's light on its glass, and broken arcs of matter
+ *  wheeling round it, each in its own tilted plane: the part of each arc
+ *  behind the globe is drawn before it (and hidden where the glass covers
+ *  it), the part in front after. As it falls in, all of it is drawn down to a
+ *  white-hot point. */
 function lightHole(ctx: Ctx, cam: Camera, e: Hole): void {
-  const s = holeSize(e);
+  const goneAt = e.life - e.burst;
+  // Once it has fallen in, its arcs are flung out, thinning as they go.
+  const flung = e.age >= goneAt ? Math.min(1, (e.age - goneAt) / Math.max(0.05, e.burst)) : -1;
+  const s = flung >= 0 ? 0.5 + 4.5 * easeOut(flung) : holeSize(e);
   if (s <= 0.01) return;
   const c = project(cam, e.x, e.y, e.z);
   const R = e.r * s * c.k;
-  const a = Math.min(1, s);
-  // The disk's frame: V toward the lens, U across, Y square to both.
+  const a = flung >= 0 ? Math.pow(1 - flung, 1.5) : Math.min(1, s);
+  const closeAt = goneAt - e.close;
+  const closing = e.age > closeAt ? Math.min(1, (e.age - closeAt) / e.close) : 0;
+  // The frame round it: V toward the lens, U across, Y square to both.
   const vx = cam.cx - e.x, vy = cam.cy - e.y, vz = cam.f - e.z;
   const vl = Math.hypot(vx, vy, vz) || 1;
   const V = [vx / vl, vy / vl, vz / vl];
@@ -1395,109 +1473,273 @@ function lightHole(ctx: Ctx, cam: Camera, e: Hole): void {
   const ul = Math.hypot(ux0, uy0, uz0) || 1;
   const U = [ux0 / ul, uy0 / ul, uz0 / ul];
   const Y = [V[1] * U[2] - V[2] * U[1], V[2] * U[0] - V[0] * U[2], V[0] * U[1] - V[1] * U[0]];
-  const roll = -0.24 + (e.seed - 0.5) * 0.2;
-  const cr = Math.cos(roll), sr = Math.sin(roll);
-  const A = [0, 1, 2].map((k) => U[k] * cr + Y[k] * sr);
-  const Y2 = [0, 1, 2].map((k) => -U[k] * sr + Y[k] * cr);
-  // Nearly edge on: the disk's second axis is mostly toward the lens.
-  const tilt = 0.3;
-  const D = [0, 1, 2].map((k) => V[k] * Math.cos(tilt) + Y2[k] * Math.sin(tilt));
-  const on = (th: number, rho: number) => {
-    const cs = Math.cos(th) * rho, sn = Math.sin(th) * rho;
-    return project(cam, e.x + A[0] * cs + D[0] * sn, e.y + A[1] * cs + D[1] * sn, Math.max(0, e.z + A[2] * cs + D[2] * sn));
-  };
-  const BANDS = 6;
-  const disk = (near: boolean) => {
+  const arcs = holeArcs(e.seed);
+  // Each arc's plane: square to V, tipped by its tilt toward its lean.
+  const planes = arcs.map((arc) => {
+    const ld = [0, 1, 2].map((k) => U[k] * Math.cos(arc.lean) + Y[k] * Math.sin(arc.lean));
+    const N = [0, 1, 2].map((k) => V[k] * Math.cos(arc.tilt) + ld[k] * Math.sin(arc.tilt));
+    // A1 lies in the plane along the axis it tips about; A2 completes it.
+    const A1 = [ld[1] * V[2] - ld[2] * V[1], ld[2] * V[0] - ld[0] * V[2], ld[0] * V[1] - ld[1] * V[0]];
+    const A2 = [N[1] * A1[2] - N[2] * A1[1], N[2] * A1[0] - N[0] * A1[2], N[0] * A1[1] - N[1] * A1[0]];
+    return { A1, A2 };
+  });
+  const arcPass = (front: boolean) => {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    for (let b = 0; b < BANDS; b++) {
-      const f = b / (BANDS - 1);
-      const rho = e.r * s * (1.5 + f * 2.1);
-      const col = b < 2 ? e.alt : e.color;
-      const w = Math.max(1, e.r * s * c.k * (0.2 - f * 0.09));
-      const th0 = near ? 0 : Math.PI;
-      ctx.beginPath();
-      for (let k = 0; k <= 24; k++) {
-        const p = on(th0 + (k / 24) * Math.PI, rho);
-        if (k === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
-      }
-      glowStroke(ctx, col, w, a * (1 - f * 0.55) * (near ? 1 : 0.7));
-      // The knots: inner lanes run faster.
-      const speed = 5 * Math.pow(1.5 / (1.5 + f * 2.1), 1.5);
-      for (let q = 0; q < 2; q++) {
-        const th = (((e.seed * 7 + b * 1.3 + q * Math.PI + e.age * speed) % TAU) + TAU) % TAU;
-        if ((th < Math.PI) !== near) continue;
+    arcs.forEach((arc, i) => {
+      const { A1, A2 } = planes[i];
+      // Matter winds in faster as the globe falls in.
+      const turn = arc.phase + e.age * arc.speed + closing * closing * 4 * Math.sign(arc.speed);
+      const rho = e.r * s * arc.rho * (flung >= 0 ? 1 : 1 - 0.06 * Math.min(1, e.age / Math.max(0.1, closeAt)));
+      const w = Math.max(1, e.r * c.k * arc.width * (flung >= 0 ? 1.4 * (1 - flung * 0.6) : s));
+      // Broken: each arc is two pieces with a gap between.
+      for (const [from, len] of [[0, arc.span * 0.62], [arc.span * 0.74, arc.span * 0.26]] as const) {
+        const K = 12;
+        let drawing = false;
         ctx.beginPath();
-        for (let k = 0; k <= 5; k++) {
-          const p = on(th - k * 0.09, rho);
-          if (k === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        for (let k = 0; k <= K; k++) {
+          const th = turn + from + (k / K) * len;
+          const cs = Math.cos(th) * rho, sn = Math.sin(th) * rho;
+          const px = A1[0] * cs + A2[0] * sn, py = A1[1] * cs + A2[1] * sn, pz = A1[2] * cs + A2[2] * sn;
+          const inFront = px * V[0] + py * V[1] + pz * V[2] >= 0;
+          const p = project(cam, e.x + px, e.y + py, Math.max(0, e.z + pz));
+          if (inFront !== front) { drawing = false; continue; }
+          if (!drawing) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+          drawing = true;
         }
-        glowStroke(ctx, e.alt, w * 1.3, a * (0.55 + 0.45 * Math.cos(th)));
+        glowStroke(ctx, arc.hot ? e.alt : e.color, w * (from ? 0.7 : 1), a * (front ? 0.9 : 0.5) * (1 - i * 0.06));
       }
-    }
+    });
   };
-  ctx.globalAlpha = a * 0.24;
-  put(ctx, glow(e.color), c.x, c.y, R * 4.4, R * 3.4);
-  disk(false);
-  // The core: no light comes out of it.
+  if (flung >= 0) {
+    arcPass(false);
+    arcPass(true);
+    return;
+  }
+  // Light being drawn in round it, and the far side of its arcs.
+  ctx.globalAlpha = a * 0.2;
+  put(ctx, glow(e.color), c.x, c.y, R * 3.6);
+  arcPass(false);
+  // The globe: dark glass; nothing behind it shows through.
   ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = 0.95;
-  dab(ctx, '#000000', c.x, c.y, R * 1.55);
+  ctx.globalAlpha = 0.9;
+  dab(ctx, '#000000', c.x, c.y, R * 1.5);
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#030206';
+  const body = ctx.createRadialGradient(c.x + R * 0.2, c.y + R * 0.25, R * 0.1, c.x, c.y, R);
+  body.addColorStop(0, HOLE_GLASS[0]);
+  body.addColorStop(1, HOLE_GLASS[1]);
+  ctx.fillStyle = body;
   ctx.beginPath();
   ctx.arc(c.x, c.y, R, 0, TAU);
   ctx.fill();
   ctx.globalCompositeOperation = 'lighter';
-  // The ring of light hugging it, and the far disk bent over its top and
-  // (fainter) under its foot.
+  // His night inside it.
+  ctx.save();
   ctx.beginPath();
-  ctx.arc(c.x, c.y, R * 1.05, 0, TAU);
-  glowStroke(ctx, e.alt, Math.max(1, R * 0.06), a);
-  ctx.beginPath();
-  ctx.ellipse(c.x, c.y, R * 1.6, R * 1.38, roll * 0.6, Math.PI * 1.04, Math.PI * 1.96);
-  glowStroke(ctx, e.color, Math.max(1, R * 0.1), a * 0.6);
-  ctx.beginPath();
-  ctx.ellipse(c.x, c.y, R * 1.4, R * 1.2, roll * 0.6, Math.PI * 0.12, Math.PI * 0.88);
-  glowStroke(ctx, e.color, Math.max(1, R * 0.06), a * 0.3);
-  disk(true);
-}
-
-/** A web of light on the table: strands shot out from its middle, then the
- *  threads strung between them, sagging toward it. */
-function lightWeb(ctx: Ctx, e: Web): void {
-  const u = e.age / e.life;
-  const shoot = easeOut(u / 0.18);
-  const a = Math.max(0, Math.min(1, (1 - u) / 0.45));
-  if (a <= 0.01) return;
-  const rng = seeded(Math.floor(e.seed * 1e6) + 5);
-  const lanes = Array.from({ length: e.strands }, (_, i) => {
-    const ang = (i / e.strands) * TAU + (rng() - 0.5) * 0.35;
-    return { cx: Math.cos(ang), cy: Math.sin(ang), len: e.r * (0.8 + rng() * 0.35) };
-  });
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for (const l of lanes) {
-    ctx.moveTo(e.x, e.y);
-    ctx.lineTo(e.x + l.cx * l.len * shoot, e.y + l.cy * l.len * shoot);
-  }
-  glowStroke(ctx, e.color, 1.7, a);
-  ctx.beginPath();
-  for (const f of [0.26, 0.46, 0.66, 0.86]) {
-    if (shoot < f + 0.08) continue;
-    for (let i = 0; i < lanes.length; i++) {
-      const p = lanes[i];
-      const q = lanes[(i + 1) % lanes.length];
-      const x0 = e.x + p.cx * p.len * f, y0 = e.y + p.cy * p.len * f;
-      const x1 = e.x + q.cx * q.len * f, y1 = e.y + q.cy * q.len * f;
-      ctx.moveTo(x0, y0);
-      ctx.quadraticCurveTo(e.x + ((x0 + x1) / 2 - e.x) * 0.8, e.y + ((y0 + y1) / 2 - e.y) * 0.8, x1, y1);
+  ctx.arc(c.x, c.y, R * 0.98, 0, TAU);
+  ctx.clip();
+  const neb = nebula(e.color, e.alt);
+  ctx.translate(c.x, c.y);
+  ctx.rotate(e.seed * TAU + e.age * 0.7);
+  ctx.globalAlpha = a * 0.95;
+  ctx.drawImage(neb, -R * 1.1, -R * 1.1, R * 2.2, R * 2.2);
+  ctx.rotate(-e.age * 1.6);
+  ctx.globalAlpha = a * 0.4;
+  ctx.drawImage(neb, -R * 0.8, -R * 1.0, R * 1.8, R * 1.8);
+  ctx.rotate(-(e.seed * TAU + e.age * 0.7) + e.age * 1.6);
+  ctx.translate(-c.x, -c.y);
+  // The stars: on three shells turning at their own speeds about an axis
+  // tipped off the vertical, those on the far side dimmer; they twinkle.
+  const rng = seeded(Math.floor(e.seed * 1e6) + 29);
+  const axis = -0.4;
+  const ca = Math.cos(axis), sa = Math.sin(axis);
+  ctx.strokeStyle = '#ffffff';
+  for (let k = 0; k < 34; k++) {
+    const shell = k % 3;
+    const depth = [0.94, 0.7, 0.42][shell];
+    const lon = rng() * TAU + e.age * [1.1, 0.7, 0.35][shell];
+    const lat = (rng() - 0.5) * 2.7;
+    const big = rng() < 0.18;
+    const tw = 0.55 + 0.45 * Math.sin(e.age * (4 + rng() * 7) + rng() * TAU);
+    const sx = Math.cos(lat) * Math.sin(lon) * depth;
+    const sy = Math.sin(lat) * depth;
+    const near = Math.cos(lat) * Math.cos(lon) >= 0;
+    const x = c.x + (sx * ca - sy * sa) * R;
+    const y = c.y + (sx * sa + sy * ca) * R;
+    const size = R * (big ? 0.075 : 0.035 + rng() * 0.025) * (near ? 1 : 0.7);
+    const b = a * tw * (near ? 1 : 0.4) * [1, 0.8, 0.6][shell];
+    ctx.globalAlpha = b;
+    put(ctx, glow(rng() < 0.6 ? e.alt : '#ffffff'), x, y, size * 3);
+    if (big && near) {
+      // A four-point glint, as on his icon.
+      ctx.globalAlpha = b * 0.8;
+      ctx.lineWidth = Math.max(0.7, size * 0.22);
+      ctx.beginPath();
+      ctx.moveTo(x - size * 3, y); ctx.lineTo(x + size * 3, y);
+      ctx.moveTo(x, y - size * 3); ctx.lineTo(x, y + size * 3);
+      ctx.stroke();
     }
   }
-  glowStroke(ctx, e.color, 1.1, a * 0.9);
-  ctx.globalAlpha = a * 0.7;
-  put(ctx, glow(e.color), e.x, e.y, 16);
+  ctx.restore();
+  // Deep in it, his goggles: two round lenses catching the light, as on
+  // the ability's icon and behind the glass of his dome.
+  const gl = a * (0.4 + 0.2 * Math.sin(e.age * 5)) * (1 - closing);
+  if (gl > 0.02) {
+    const lr = R * 0.15;
+    const ly = c.y + R * 0.05;
+    ctx.beginPath();
+    for (const lx of [c.x - R * 0.2, c.x + R * 0.2]) {
+      ctx.moveTo(lx + lr, ly);
+      ctx.arc(lx, ly, lr, 0, TAU);
+    }
+    glowStroke(ctx, e.color, Math.max(0.8, R * 0.04), gl);
+  }
+  // The glass: a rim of his light all round it, the lamp caught on its
+  // upper left, and the lamp's reflection.
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, R, 0, TAU);
+  glowStroke(ctx, e.color, Math.max(1, R * 0.05), a * 0.55);
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, R * 0.93, Math.PI * 1.02, Math.PI * 1.42);
+  glowStroke(ctx, e.alt, Math.max(1, R * 0.05), a * 0.75);
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, R * 0.9, Math.PI * 0.12, Math.PI * 0.36);
+  glowStroke(ctx, e.color, Math.max(0.8, R * 0.03), a * 0.4);
+  ctx.save();
+  ctx.translate(c.x - R * 0.42, c.y - R * 0.44);
+  ctx.rotate(-0.75);
+  ctx.globalAlpha = a * 0.45;
+  put(ctx, glow('#ffffff'), 0, 0, R * 0.26, R * 0.11);
+  ctx.restore();
+  arcPass(true);
+  // Falling in: the last of it burns to a point.
+  if (closing > 0.3) {
+    const v = (closing - 0.3) / 0.7;
+    ctx.globalAlpha = v;
+    put(ctx, glow(e.alt), c.x, c.y, e.r * c.k * (0.4 + v * 1.1));
+  }
+}
+
+/** A pool of `color` with a body to it — near solid over half its radius,
+ *  then soft — the dark a web is strung on. */
+function deepPool(color: string): HTMLCanvasElement {
+  return sprite(`pool|${color}`, SPRITE, (g, s) => {
+    const h = s / 2;
+    const grad = g.createRadialGradient(h, h, 0, h, h, h);
+    grad.addColorStop(0, withAlpha(color, 0.94));
+    grad.addColorStop(0.55, withAlpha(color, 0.8));
+    grad.addColorStop(1, withAlpha(color, 0));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, s, s);
+  });
+}
+
+/** Where a Vortex Web is in its life: how far it has shot out, how far it has
+ *  wound itself tight, how much of it still shows, and the flare of its snap. */
+function webState(e: Web): { shoot: number; wind: number; shown: number; snap: number } {
+  const t = e.age;
+  const k = Math.max(0, Math.min(1, (t - e.pop * 0.5) / Math.max(0.05, e.tight - e.pop * 0.5)));
+  return {
+    shoot: easeOut(t / e.pop),
+    wind: k * k * (3 - 2 * k),
+    shown: Math.max(0, Math.min(1, ((e.life - t) / Math.max(0.05, e.life - e.tight)) * 1.3)),
+    snap: Math.exp(-Math.pow((t - e.tight) / 0.045, 2)),
+  };
+}
+
+/** A web's strand as light: a narrow soft band of `color`, the colour, and
+ *  a thread of white down it. Narrower than `glowStroke`, so many strands
+ *  laid together keep the indigo between them instead of fogging it over. */
+function webStroke(ctx: Ctx, color: string, w: number, a: number): void {
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = a * 0.12;
+  ctx.lineWidth = w * 3;
+  ctx.stroke();
+  ctx.globalAlpha = a * 0.75;
+  ctx.lineWidth = w * 1.2;
+  ctx.stroke();
+  ctx.strokeStyle = '#ffffff';
+  ctx.globalAlpha = a * 0.4;
+  ctx.lineWidth = Math.max(0.5, w * 0.4);
+  ctx.stroke();
+}
+
+/** A Vortex Web, as the item's art draws it: curved arms winding out of its
+ *  middle, threads strung between them sagging toward it, and broad bands of
+ *  the vortex wheeling round outside — periwinkle on the deep indigo it
+ *  darkens the table to (underLight). It winds itself tight: it turns, its
+ *  arms curl in, and the whole is drawn smaller; it snaps, and fades. */
+function lightWeb(ctx: Ctx, e: Web): void {
+  const { shoot, wind, shown, snap } = webState(e);
+  const a = shown;
+  if (a <= 0.01) return;
+  const after = Math.max(0, e.age - e.tight);
+  const R = e.r * (0.3 + 0.7 * shoot) * (1 - 0.28 * wind) * (1 + 0.05 * Math.sin(after * 34) * Math.exp(-after * 9));
+  const rot = e.seed * TAU + e.age * 1.1 + wind * 1.8;
+  const curl = 1.3 + 0.9 * wind;
+  const rng = seeded(Math.floor(e.seed * 1e6) + 5);
+  const arms = Array.from({ length: e.strands }, (_, i) => (i / e.strands) * TAU + (rng() - 0.5) * 0.25);
+  // An arm trails its turning: its outer end lags behind its root.
+  const at = (i: number, u: number) => {
+    const ang = arms[i] + rot - curl * Math.pow(u, 0.85);
+    return { x: e.x + Math.cos(ang) * R * u, y: e.y + Math.sin(ang) * R * u };
+  };
+  const w = Math.max(1.2, e.r * 0.02) * (1 + snap * 0.3);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // The vortex outside it: broad soft bands spiralling in.
+  if (shoot > 0.5) {
+    const out = (shoot - 0.5) * 2;
+    ctx.beginPath();
+    for (let j = 0; j < 6; j++) {
+      const b0 = (j / 6) * TAU + rot * 1.25;
+      for (let k = 0; k <= 10; k++) {
+        const v = k / 10;
+        const ang = b0 - v * 1.4;
+        const rr = R * (1.5 - v * 0.5);
+        const x = e.x + Math.cos(ang) * rr, y = e.y + Math.sin(ang) * rr;
+        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+    }
+    webStroke(ctx, e.color, Math.max(2, R * 0.05), a * 0.4 * out);
+  }
+  // The arms.
+  const reach = Math.max(0.05, shoot);
+  ctx.beginPath();
+  for (let i = 0; i < e.strands; i++) {
+    for (let k = 0; k <= 12; k++) {
+      const p = at(i, 0.03 + (k / 12) * (reach - 0.03));
+      if (k === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    }
+  }
+  webStroke(ctx, e.color, w, a);
+  // The threads between them, scalloped in toward the middle.
+  ctx.beginPath();
+  for (const f of [0.17, 0.3, 0.45, 0.61, 0.78, 0.95]) {
+    if (shoot < f + 0.04) continue;
+    for (let i = 0; i < e.strands; i++) {
+      const p = at(i, f);
+      const q = at((i + 1) % e.strands, f);
+      ctx.moveTo(p.x, p.y);
+      ctx.quadraticCurveTo(e.x + ((p.x + q.x) / 2 - e.x) * 0.8, e.y + ((p.y + q.y) / 2 - e.y) * 0.8, q.x, q.y);
+    }
+  }
+  webStroke(ctx, e.color, w * 0.6, a * 0.95);
+  // The snap: the arms flare white as it is pulled tight.
+  if (snap > 0.1) {
+    ctx.beginPath();
+    for (let i = 0; i < e.strands; i++) {
+      for (let k = 0; k <= 10; k++) {
+        const p = at(i, 0.03 + (k / 10) * 0.97);
+        if (k === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      }
+    }
+    webStroke(ctx, e.alt, w * 0.6, snap * a * 0.6);
+  }
+  ctx.globalAlpha = a * 0.5;
+  put(ctx, glow(e.color), e.x, e.y, R * 0.3);
+  ctx.globalAlpha = a * 0.8;
+  put(ctx, glow(e.alt), e.x, e.y, R * 0.1);
 }
 
 function drawDecal(ctx: Ctx, e: Decal): void {
@@ -1659,7 +1901,7 @@ export function boundsOf(world: World, cam: Camera): Bounds | null {
       case 'sigil': body(e.x, e.y, e.z, e.r * 1.45 + 12); break;
       // The disk leans toward the lens, so it is bigger on the screen than on the table.
       case 'hole': body(e.x, e.y, e.z, e.r * 6 + 20); break;
-      case 'web': take(e.x, e.y, e.r * 1.2 + 24); break;
+      case 'web': take(e.x, e.y, e.r * 1.6 + 24); break;
     }
   }
   return x1 < x0 ? null : { x0, y0, x1, y1 };

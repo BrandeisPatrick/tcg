@@ -4,10 +4,11 @@ import { FX_TIMING as T, TAG_INFO } from '@/ui/effects/fx/fxCatalog';
 import { buildFxTimeline } from '@/ui/effects/fx/fxTimeline';
 import { AFTER_BLAST, ESSENCE_ARM, VORTEX_PULL, signatureLead, signatureOf } from '@/ui/effects/fx/signatures';
 import { castLandings } from '@/ui/effects/fx/signature';
-import { type Bolt, type Decal, type Ent, type Hole, type Particle, type Sigil, type Tracer, type Web, createWorld, step } from '@/ui/effects/fx/stage/sim';
+import { type Bolt, type Decal, type Ent, type Hole, type Particle, type Ring, type Sigil, type Tracer, type Web, createWorld, step } from '@/ui/effects/fx/stage/sim';
 import {
   bloodSpray, blackHole, djinnWisps, essenceBurst, essenceDraw, fireball, firePool, flames, flaskBurst, frostBurst, lob, sigil, singularity, vortexPop, web,
 } from '@/ui/effects/fx/stage/emitters';
+import { thrownDown } from '@/ui/effects/fx/stage/emitters';
 
 /** Signature moves bring their own look — a bomb lobbed over the table, a
  *  black hole over the enemy line — and Bleed, Djinn's Mark and Spirit Burn
@@ -228,14 +229,31 @@ describe('what the stage throws for a signature', () => {
     expect((pool.find((e) => e.t === 'decal') as Decal).style).toBe('scorch');
   });
 
-  it('a vacuum grenade draws the air in to its middle, then pops into a web', () => {
-    const ents = vortexPop({ at, r: 60, color: '#a77bff', seed: 5, pull: 260 });
-    const motes = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'ember');
-    expect(motes.every((m) => Math.hypot(m.x - at.x, m.y - at.y) > 60)).toBe(true);
+  it('a vacuum grenade draws the air in to its middle, then pops into a web that winds itself tight', () => {
+    const ents = vortexPop({ at, r: 60, color: '#8f9dff', seed: 5, pull: 200, tight: 340 });
+    // The air: motes from all round, gone into the middle by the pop.
+    const air = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'ember' && e.delay + e.life <= 0.2 + 1e-6);
+    expect(air.length).toBeGreaterThan(8);
+    expect(air.every((m) => Math.hypot(m.x - at.x, m.y - at.y) > 60)).toBe(true);
+    run(air, 0.19);
+    for (const m of air) expect(Math.hypot(m.x - at.x, m.y - at.y)).toBeLessThan(15);
+    // The web pops as the air is gone, wide — well past the card it lands on —
+    // and is tightest as the blow lands.
     const [w] = ents.filter((e): e is Web => e.t === 'web');
-    expect(w.delay).toBeCloseTo(0.26);
-    run(motes, 0.25);
-    for (const m of motes) expect(Math.hypot(m.x - at.x, m.y - at.y)).toBeLessThan(15);
+    expect(w.delay).toBeCloseTo(0.2);
+    expect(w.r).toBeGreaterThan(60 * 2);
+    expect(w.tight).toBeCloseTo(0.34);
+    expect(w.life).toBeGreaterThan(w.tight + 0.3);
+    // What it catches is dragged in along it while it winds, and is in by the snap.
+    const caught = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'ember' && e.delay >= 0.2 - 1e-6 && Math.abs(e.delay + e.life - 0.52) < 0.01);
+    expect(caught.length).toBeGreaterThan(5);
+    for (const m of caught) expect(Math.hypot(m.x - at.x, m.y - at.y)).toBeGreaterThan(w.r * 0.6);
+    for (const m of caught) {
+      const end = run([{ ...m, delay: 0 }], m.life - 0.02).ents[0] as Particle;
+      expect(Math.hypot(end.x - at.x, end.y - at.y)).toBeLessThan(w.r * 0.2);
+    }
+    // The snap: a flash at its heart as it is pulled tight.
+    expect(ents.some((e) => e.t === 'flash' && Math.abs(e.delay - 0.54) < 1e-6)).toBe(true);
   });
 
   it('blood sprays out of a wound and splashes where it lands', () => {
@@ -251,31 +269,74 @@ describe('what the stage throws for a signature', () => {
   it('a black hole hangs where it is told and swallows: what falls in spirals down to it', () => {
     const ents = blackHole({ at, z: 50, r: 25, color: '#ffb347', hot: '#fff1c4', life: 1500, seed: 7 });
     const [hole] = ents.filter((e): e is Hole => e.t === 'hole');
-    expect(hole).toMatchObject({ x: at.x, y: at.y, z: 50, r: 25 });
+    expect(hole).toMatchObject({ x: at.x, y: at.y, z: 50, r: 25, burst: 0 });
     expect(hole.life).toBeCloseTo(1.5);
     const matter = ents.filter((e): e is Particle => e.t === 'particle');
-    expect(matter.length).toBeGreaterThan(20);
+    expect(matter.length).toBeGreaterThan(40);
     // Every bit of it starts well out from the hole and has fallen in before it collapses.
     for (const m of matter) {
-      expect(Math.hypot(m.x - at.x, m.y - at.y)).toBeGreaterThan(70);
+      expect(Math.hypot(m.x - at.x, m.y - at.y)).toBeGreaterThan(25 * 2.5);
       expect(m.delay + m.life).toBeLessThanOrEqual(hole.life - hole.close + 1e-6);
     }
     // …down to its rim, at its height, where it goes out.
     const one = matter[0];
+    expect(one.kind).toBe('ember');
     const r0 = Math.hypot(one.x - at.x, one.y - at.y);
     const fallen = run([{ ...one, delay: 0 }], one.life - 0.02).ents[0] as Particle;
     expect(Math.hypot(fallen.x - at.x, fallen.y - at.y)).toBeLessThan(r0 * 0.25);
     expect(Math.abs(fallen.z - 50)).toBeLessThan(6);
+    // Grit and dust are lifted off the paper beneath, up to it.
+    const lifted = matter.filter((m) => m.kind === 'scrap' || m.kind === 'puff');
+    expect(lifted.length).toBeGreaterThan(5);
+    for (const m of lifted) {
+      expect(m.z).toBeLessThan(2);
+      const up = run([{ ...m, delay: 0 }], m.life - 0.02).ents[0] as Particle;
+      expect(up.z).toBeGreaterThan(40);
+    }
+    // Light falls straight in from all round, and goes out at its glass.
+    const streaks = matter.filter((m) => m.kind === 'spark');
+    expect(streaks.length).toBeGreaterThan(8);
+    for (const m of streaks) {
+      const d0 = Math.hypot(m.x - at.x, m.y - at.y, m.z - 50);
+      const end = run([{ ...m, delay: 0 }], m.life - 0.01, 1 / 240).ents[0] as Particle;
+      expect(Math.hypot(end.x - at.x, end.y - at.y, end.z - 50)).toBeLessThan(Math.min(d0 * 0.6, 25 * 1.6));
+    }
+    // And the table under it is drawn in, ring after ring.
+    const drawn = ents.filter((e): e is Ring => e.t === 'ring');
+    expect(drawn.length).toBeGreaterThanOrEqual(2);
+    for (const g of drawn) expect(g.r1).toBeLessThan(g.r0);
   });
 
-  it('a singularity lets go in one blast as it collapses', () => {
+  it('a singularity falls in, then lets go in one blast: its arcs flung out, its stars spilled', () => {
     const ents = singularity({ at, z: 50, r: 25, color: '#ffb347', hot: '#fff1c4', life: 1500, seed: 7 });
-    const blast = ents.filter((e) => e.t === 'flash' || e.t === 'dome' || e.t === 'ring');
-    expect(blast.length).toBeGreaterThanOrEqual(4);
+    const [hole] = ents.filter((e): e is Hole => e.t === 'hole');
+    // The globe is gone at its life; the hole lives on as long as its arcs fly.
+    expect(hole.burst).toBeGreaterThan(0.2);
+    expect(hole.life).toBeCloseTo(1.5 + hole.burst);
+    // The blast — a flash and shockwaves running out — comes as it falls in.
+    const blast = ents.filter((e) => e.t === 'flash' || (e.t === 'ring' && e.r1 > e.r0));
+    expect(blast.length).toBeGreaterThanOrEqual(3);
     for (const b of blast) expect(b.delay).toBeGreaterThan(1.4);
-    // The sparks are thrown from the hole, in the air, not off the paper.
-    const sparks = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'spark');
+    // Just before it, the table is drawn in hard.
+    expect(ents.some((e) => e.t === 'ring' && e.r1 < e.r0 && e.delay > 1.2 && e.delay < 1.5 && e.r0 > 25 * 6)).toBe(true);
+    // The sparks are thrown from the hole, in the air, not off the paper; its stars spill out.
+    const sparks = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'spark' && e.delay > 1.4);
+    expect(sparks.length).toBeGreaterThan(10);
     expect(sparks.every((s) => s.z > 40)).toBe(true);
+    const stars = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'star');
+    expect(stars.length).toBeGreaterThan(6);
+    expect(stars.every((s) => s.delay >= 1.5 - 1e-6 && s.z > 40)).toBe(true);
+  });
+
+  it('a card the singularity lets go of is thrown down onto the table: dust blown out from under it', () => {
+    const ents = thrownDown({ at, r: 50, color: '#ffb347', hot: '#fff1c4', seed: 3 });
+    expect(kinds(ents)).toEqual(new Set(['puff', 'scrap', 'ring', 'spark']));
+    const dust = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'puff');
+    // From under the card's edge, outward.
+    for (const d of dust) {
+      const out = (d.x - at.x) * d.vx + (d.y - at.y) * d.vy;
+      expect(out).toBeGreaterThan(0);
+    }
   });
 
   it("Djinn's Mark: a ring of runes, and a flame per stack that spirals into the card", () => {
@@ -287,8 +348,15 @@ describe('what the stage throws for a signature', () => {
     for (const w of wisps) if (w.age > 0.4) expect(Math.hypot(w.x - at.x, w.y - at.y)).toBeLessThan(30);
   });
 
-  it('a web is strung from its middle', () => {
-    const [w] = web({ at, r: 80, color: '#a77bff', seed: 3, strands: 7 }) as Web[];
+  it('a web is strung from its middle, shoots out, and winds itself tight before it fades', () => {
+    const [w] = web({ at, r: 80, color: '#8f9dff', seed: 3, strands: 7, pop: 120, tight: 340, life: 1100 }) as Web[];
     expect(w).toMatchObject({ t: 'web', x: at.x, y: at.y, r: 80, strands: 7 });
+    expect(w.pop).toBeCloseTo(0.12);
+    expect(w.tight).toBeCloseTo(0.34);
+    expect(w.pop).toBeLessThan(w.tight);
+    expect(w.tight).toBeLessThan(w.life);
+    // A web that would be tight after it is gone is tight before it fades.
+    const [late] = web({ at, r: 80, color: '#8f9dff', seed: 3, tight: 900, life: 600 }) as Web[];
+    expect(late.tight).toBeLessThan(late.life);
   });
 });

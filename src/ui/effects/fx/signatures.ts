@@ -7,9 +7,9 @@
  *                frost grenade, a vacuum grenade, a flask of fire — that comes
  *                down on its target and goes off there (a glob of essence
  *                lies armed a beat first)
- *   singularity  a black hole opened over the enemy line: it hangs there
- *                swallowing, drags the cards toward it, and collapses into the
- *                blast that is the damage
+ *   singularity  Dynamo's globe of stars opened over the enemy line: it hangs
+ *                there swallowing, lifts the cards toward it, and falls in on
+ *                itself into the blast that is the damage
  *
  * Keyed by the card a cast names (`CastFx.cardId`): a hero's for its skill
  * (every hero has one), an ultimate's own, an item's. Pure, so the timeline
@@ -45,12 +45,13 @@ const SIGNATURES: Record<string, Signature> = {
   hero_lady_geist: { kind: 'bomb', flavor: 'essence', color: '#8e0b1f', hot: '#ff6f6a', head: 'glob', arm: ESSENCE_ARM },
   // Kelvin — Frost Grenade: a pineapple grenade stamped with a snowflake.
   hero_kelvin: { kind: 'bomb', flavor: 'frost', color: '#7af1ff', hot: '#ffffff', head: 'grenade', shell: '#6cc0e2' },
-  // Vortex Web — the vacuum grenade that pulls a hero in.
-  vortex_web: { kind: 'bomb', flavor: 'vortex', color: '#a77bff', hot: '#efe4ff', head: 'ball', shell: '#3b3550' },
+  // Vortex Web — the vacuum grenade that pulls a hero in. Periwinkle on deep
+  // indigo, the item's own art (public/spells/vortex_web.webp).
+  vortex_web: { kind: 'bomb', flavor: 'vortex', color: '#8f9dff', hot: '#eef0ff', head: 'ball', shell: '#2c2766' },
   // Alchemical Fire — a flask of pink glass, at every enemy, burning violet
   // to pink as the item's art does.
   alchemical_fire: { kind: 'bomb', flavor: 'fire', color: '#8f45f5', hot: '#ffbdec', head: 'flask', shell: '#efbcb4' },
-  // Dynamo — Singularity.
+  // Dynamo — Singularity: what is in his dome, a night of amber stars.
   ult_dynamo: { kind: 'singularity', color: '#ffb347', hot: '#fff1c4' },
 };
 
@@ -61,8 +62,11 @@ export function signatureOf(cast: CastFx | null | undefined): Signature | null {
 
 /** How long a bomb is in the air, ms. */
 export const LOB_FLIGHT = 620;
-/** How long a vacuum grenade sucks the air in after it lands, before it pops. */
-export const VORTEX_PULL = 260;
+/** How long a vacuum grenade takes from landing to its blow: it sucks the air
+ *  in for `VORTEX_SUCK`, pops into its web, and the web winds itself tight
+ *  round the hero for the rest — the blow is the web pulled tight. */
+export const VORTEX_PULL = 540;
+export const VORTEX_SUCK = 200;
 /** Where a bomb's thrower sees to itself (Kelvin's grenade heals him) — once
  *  it has gone off, not while it is still in the air: ms after the cast lead. */
 export const AFTER_BLAST = 220;
