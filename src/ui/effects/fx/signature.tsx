@@ -251,7 +251,7 @@ export function SingularityBlow({ sig, rect, at, hold, seed, z = 80 }: { sig: Ho
 // ---------------------------------------------------------------------------
 
 /** Lady Geist's essence: the smoke its blood goes up in, and her own pale. */
-const ESSENCE_DARK = 'rgba(34, 4, 12, 0.66)';
+const ESSENCE_DARK = 'rgba(30, 3, 10, 0.82)';
 const ESSENCE_PALE = '#d9f6e6';
 
 export function BombBlast({ sig, rect, at, hold, seed, crowd = 1, z = 80 }: {
@@ -295,8 +295,9 @@ export function BombBlast({ sig, rect, at, hold, seed, crowd = 1, z = 80 }: {
           });
         }
         s.at(at, (stage) => {
-          stage.add(essenceBurst({ at: c, r, seed, color: sig.color, dark: ESSENCE_DARK, pale: ESSENCE_PALE, density: stage.density * share }));
-          stage.shake(0.4);
+          stage.add(essenceBurst({ at: c, r, seed, color: sig.color, hot: sig.hot, dark: ESSENCE_DARK, pale: ESSENCE_PALE, density: stage.density * share }));
+          stage.shake(0.7);
+          stage.hold(80);
         });
         break;
     }
@@ -313,9 +314,12 @@ export function BombBlast({ sig, rect, at, hold, seed, crowd = 1, z = 80 }: {
         </>
       )}
       <Wash color={sig.color} peak={0.45} at={at} dur={hold * 0.8} radial holdFrac={0.35} />
-      <Wash color={FX_INK.cream} peak={0.5} at={at} dur={200} radial />
+      {/* The blink of the blast — but Essence Bomb's card is drenched instead,
+          and a white blink would wash its blood out. */}
+      {sig.flavor !== 'essence' && <Wash color={FX_INK.cream} peak={0.5} at={at} dur={200} radial />}
       {sig.flavor === 'fire' && <Wash color="#22102c" peak={0.34} at={at + 120} dur={hold * 0.85} radial holdFrac={0.5} />}
       {sig.flavor === 'essence' && <Wash color="#1c0308" peak={0.36} at={at + 120} dur={hold * 0.8} radial holdFrac={0.5} />}
+      {sig.flavor === 'essence' && <EssenceDrench width={w} height={rect.height} at={at} hold={hold} seed={seed} />}
       {sig.flavor === 'frost' && (
         // Rime: the card frosts over from its edges in, and thaws.
         <motion.div
@@ -402,6 +406,66 @@ function VortexSnare({ iid, at }: { iid: string; at: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bus]);
   return null;
+}
+
+/** The card drenched by Essence Bomb: a wet splash of her blood slapped
+ *  across the print the instant it bursts — a heavy blot torn into points,
+ *  flecks flung past them, a gloss of light on it — which then runs down the
+ *  card in drips and dries away. A print on the card, so calm motion has it
+ *  too (it only skips the slap). */
+function EssenceDrench({ width: w, height: h, at, hold, seed }: { width: number; height: number; at: number; hold: number; seed: number }) {
+  const calm = useFxCalm();
+  const rng = seeded(seed + 77);
+  const cx = w * 0.5;
+  const cy = h * 0.42;
+  const R = w * 0.3;
+  const N = 13;
+  let d = '';
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2 + (rng() - 0.5) * 0.3;
+    const b = a + (Math.PI * 2) / N / 2;
+    const tip = R * (1.35 + rng() * 0.45);
+    const neck = R * (0.82 + rng() * 0.15);
+    const tw = 0.07 + rng() * 0.05;
+    const pt = (ang: number, rr: number) => `${(cx + Math.cos(ang) * rr).toFixed(1)} ${(cy + Math.sin(ang) * rr * 1.1).toFixed(1)}`;
+    d += `${i ? 'L' : 'M'} ${pt(a - tw, neck)} L ${pt(a, tip)} L ${pt(a + tw, neck)} Q ${pt(b, R * 1.12)} ${pt(a + (Math.PI * 2) / N - tw, neck)} `;
+  }
+  d += 'Z';
+  const flecks = Array.from({ length: 9 }, () => {
+    const a = rng() * Math.PI * 2;
+    const rr = R * (1.6 + rng() * 0.7);
+    return { x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr * 1.1, r: w * (0.012 + rng() * 0.022) };
+  });
+  const runs = Array.from({ length: 5 }, (_, i) => ({
+    x: cx + (i - 2) * R * 0.42 + (rng() - 0.5) * R * 0.2,
+    w: w * (0.035 + rng() * 0.03),
+    len: h * (0.22 + rng() * 0.3),
+    delay: 120 + rng() * 260,
+  }));
+  const blood = '#7e0a17';
+  const fade = { duration: sec(hold), delay: sec(at), times: [0, 0.04, 0.72, 1] };
+  return (
+    <motion.svg
+      width={w} height={h} viewBox={`0 0 ${w} ${h}`}
+      style={{ position: 'absolute', inset: 0, overflow: 'visible', transformOrigin: `${cx}px ${cy}px` }}
+      initial={{ opacity: 0 }}
+      animate={calm ? { opacity: [0, 0.92, 0.85, 0] } : { opacity: [0, 0.95, 0.85, 0], scale: [0.3, 1.06, 1, 1] }}
+      transition={fade}
+    >
+      {/* Running: drips crawling down from the blot. */}
+      {runs.map((r, i) => (
+        <motion.rect key={i} x={r.x - r.w / 2} y={cy} width={r.w} height={r.len + R * 0.6} rx={r.w / 2} fill={blood}
+          style={{ transformOrigin: `${r.x}px ${cy}px`, transformBox: 'view-box' }}
+          initial={{ scaleY: 0.3 }} animate={{ scaleY: 1 }}
+          transition={{ duration: sec(900), delay: sec(at + r.delay), ease: 'easeOut' }} />
+      ))}
+      <path d={d} fill={blood} />
+      <path d={d} fill="#b3172a" transform={`translate(${(cx * 0.18).toFixed(1)} ${(cy * 0.18).toFixed(1)}) scale(0.82)`} opacity={0.55} />
+      {flecks.map((f, i) => <circle key={i} cx={f.x} cy={f.y} r={f.r} fill={blood} />)}
+      {/* Wet: the light lying on it. */}
+      <ellipse cx={cx - R * 0.35} cy={cy - R * 0.45} rx={R * 0.32} ry={R * 0.12} fill="#ffffff" opacity={0.45} transform={`rotate(-28 ${cx - R * 0.35} ${cy - R * 0.45})`} />
+    </motion.svg>
+  );
 }
 
 /** Spirit Burn's gold: the heart of its fire, and the eye's iris. */

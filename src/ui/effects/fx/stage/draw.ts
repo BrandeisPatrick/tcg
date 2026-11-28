@@ -18,7 +18,7 @@ import { poster } from '../../../poster';
 import { seeded } from '../geometry';
 import {
   type Bolt, type Camera, type Decal, type Dome, type Ent, type Flash, type Hole, type Lightning, type Orb, type Particle,
-  type Pillar, type Ring, type Sigil, type Tracer, type Wall, type Web, type World,
+  type Gush, type Pillar, type Ring, type Sigil, type Tracer, type Wall, type Web, type World,
   particle, project, shadowOf,
 } from './sim';
 import { type SolidKind, type Tone, attitude, facets, solidFor } from './solid';
@@ -1043,6 +1043,113 @@ function lightGlob(ctx: Ctx, cam: Camera, b: Bolt): void {
   const { beat } = headScale(b);
   ctx.globalAlpha = phase === 'rest' ? 0.2 + 0.45 * Math.min(1, beat) : 0.22;
   put(ctx, glow(b.alt), pr.x, pr.y, r * (2.2 + beat * 1.4));
+}
+
+/** Blood erupting out of a card, painted like the fire: flat, glossy colour
+ *  with a lit edge and a dark one. First the wet pool it stands in; then the
+ *  crown — a ring of it thrown up round the foot, its rim torn into points
+ *  each carrying a bead — and the column shot up out of the middle with a
+ *  heavy gob at its head. The crown rises and spreads and falls; the column
+ *  shoots up, then drains away from its foot. */
+function paintGush(ctx: Ctx, cam: Camera, e: Gush): void {
+  const u = e.age / e.life;
+  const a = u < 0.8 ? 1 : (1 - u) / 0.2;
+  if (a <= 0) return;
+  const rng = seeded(Math.floor(e.seed * 1e9) + 7);
+  const dark = tint(e.color, -0.5);
+  const lit = tint(e.color, 0.38);
+  // The pool it stands in, spreading.
+  const pool = e.r * (0.45 + 0.25 * easeOut(Math.min(1, u * 3)));
+  ctx.globalAlpha = a * 0.9;
+  dab(ctx, dark, e.x, e.y, pool * 1.25, pool * 1.1);
+  // The crown.
+  const uc = Math.min(1, u / 0.8);
+  const R = e.r * (0.28 + 0.72 * easeOut(uc));
+  const H = e.h * 0.42 * Math.sin(Math.PI * Math.min(1, uc * 1.05));
+  const N = 14;
+  const rim: number[] = [];
+  const tips: { x: number; y: number; k: number }[] = [];
+  for (let i = 0; i < N; i++) {
+    const th = (i / N) * TAU + rng() * 0.3;
+    const reach = 1.12 + rng() * 0.22;
+    const high = 0.75 + rng() * 0.6;
+    const valley = th - (TAU / N) * 0.5;
+    const v = project(cam, e.x + Math.cos(valley) * R * 1.02, e.y + Math.sin(valley) * R * 1.02, H * 0.5);
+    const t = project(cam, e.x + Math.cos(th) * R * reach, e.y + Math.sin(th) * R * reach, H * high);
+    rim.push(v.x, v.y, t.x, t.y);
+    tips.push(t);
+  }
+  if (H > 1) {
+    ctx.beginPath();
+    ctx.moveTo(rim[0], rim[1]);
+    for (let i = 2; i < rim.length; i += 2) ctx.lineTo(rim[i], rim[i + 1]);
+    ctx.closePath();
+    // The hole in its middle, down to the table.
+    const inner = R * 0.78;
+    ctx.moveTo(e.x + inner, e.y);
+    ctx.arc(e.x, e.y, inner, 0, TAU, true);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = e.color;
+    ctx.fill('evenodd');
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = a * 0.7;
+    ctx.stroke();
+    // Wet: the light caught along its rim.
+    ctx.beginPath();
+    ctx.moveTo(rim[0], rim[1]);
+    for (let i = 2; i < rim.length; i += 2) ctx.lineTo(rim[i], rim[i + 1]);
+    ctx.closePath();
+    ctx.strokeStyle = lit;
+    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = a * 0.6;
+    ctx.stroke();
+    ctx.globalAlpha = a;
+    const bead = ball(e.color, e.alt);
+    for (const t of tips) {
+      const br = e.r * 0.06 * t.k * (0.8 + 0.4 * rng());
+      ctx.drawImage(bead, t.x - br, t.y - br, br * 2, br * 2);
+    }
+  }
+  // The column: up fast, then draining from its foot.
+  const top = e.h * easeOut(Math.min(1, u / 0.38)) * (1 - 0.25 * Math.max(0, (u - 0.6) / 0.4));
+  const foot = e.h * Math.pow(Math.max(0, (u - 0.38) / 0.62), 1.4);
+  if (top - foot > 2) {
+    const pb = project(cam, e.x, e.y, foot);
+    const pt = project(cam, e.x, e.y, top);
+    const dx = pt.x - pb.x;
+    const dy = pt.y - pb.y;
+    const L = Math.hypot(dx, dy) || 1;
+    const nx = -dy / L;
+    const ny = dx / L;
+    const wb = e.r * 0.44 * pb.k * (foot > 0 ? 0.65 : 1);
+    const wt = e.r * 0.24 * pt.k;
+    const side = (w0: number, w1: number, f: number) => {
+      ctx.beginPath();
+      ctx.moveTo(pb.x + nx * w0 * f, pb.y + ny * w0 * f);
+      ctx.quadraticCurveTo(pb.x + dx * 0.5 + nx * (w0 + w1) * 0.32 * f, pb.y + dy * 0.5 + ny * (w0 + w1) * 0.32 * f, pt.x + nx * w1 * f, pt.y + ny * w1 * f);
+      ctx.lineTo(pt.x - nx * w1, pt.y - ny * w1);
+      ctx.quadraticCurveTo(pb.x + dx * 0.5 - nx * (w0 + w1) * 0.32, pb.y + dy * 0.5 - ny * (w0 + w1) * 0.32, pb.x - nx * w0, pb.y - ny * w0);
+      ctx.closePath();
+      ctx.fill();
+    };
+    ctx.globalAlpha = a;
+    ctx.fillStyle = dark;
+    side(wb, wt, 1);
+    ctx.fillStyle = e.color;
+    side(wb * 0.8, wt * 0.8, 0.55);
+    // Its lit side: a streak of light down it.
+    ctx.strokeStyle = lit;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1, wt * 0.35);
+    ctx.globalAlpha = a * 0.75;
+    line(ctx, pb.x - nx * wb * 0.45 + dx * 0.15, pb.y - ny * wb * 0.45 + dy * 0.15, pt.x - nx * wt * 0.4, pt.y - ny * wt * 0.4);
+    // The gob at its head.
+    const gr = e.r * 0.27 * pt.k * (1 + 0.15 * Math.sin(u * 20));
+    ctx.globalAlpha = a;
+    ctx.drawImage(ball(e.color, e.alt), pt.x - gr, pt.y - gr * 1.1, gr * 2, gr * 2.1);
+  }
 }
 
 function lightTracer(ctx: Ctx, cam: Camera, e: Tracer): void {
@@ -2185,6 +2292,7 @@ export function boundsOf(world: World, cam: Camera): Bounds | null {
       // The disk leans toward the lens, so it is bigger on the screen than on the table.
       case 'hole': body(e.x, e.y, e.z, e.r * 6 + 20); break;
       case 'web': take(e.x, e.y, e.r * 1.6 + 24); break;
+      case 'gush': body(e.x, e.y, 0, e.r * 1.6 + 20); body(e.x, e.y, e.h * 1.6, e.r * 0.6 + 20); break;
     }
   }
   return x1 < x0 ? null : { x0, y0, x1, y1 };
@@ -2210,6 +2318,7 @@ export function paint(ctx: Ctx, world: World, cam: Camera): void {
   }
   for (const e of live) underLight(ctx, cam, e);
   bodies.sort((p, q) => nearness(p) - nearness(q));
+  for (const e of live) if (e.t === 'gush') paintGush(ctx, cam, e);
   for (const p of bodies) solidParticle(ctx, cam, p);
   for (const e of live) if (e.t === 'bolt' && e.head) solidBolt(ctx, cam, e);
   // The light, added onto itself: where it piles up it burns white.

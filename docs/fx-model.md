@@ -335,9 +335,17 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   flies as a glossy bead with a smear of dark behind it, shedding drops that
   splash where they fall, and, as in Deadlock, it has an arm time: it squats
   on the card and beats twice, a ripple and a pulse of red with each beat
-  (`ESSENCE_ARM`, the bolt's `rest`), before it bursts in a crown of blood
-  thrown up and out in a ring — coming down round the card and on the cards
-  beside it — with dark smoke and a few pale motes of her essence. Kelvin's
+  (`ESSENCE_ARM`, the bolt's `rest`), before it bursts. The burst is the
+  heaviest single blow in the set and has mass: blood erupts out of the card
+  as a body (`gush`, painted like the fire — a column with a gob at its head
+  and a crown thrown up round its foot, its rim torn into points carrying
+  beads; it fills the card for its first half second, then the column drains
+  from its foot), then comes apart into heavy gobs, ropes of it (C's strings)
+  and a fine spray that come down round the card and on the cards beside it;
+  dark smoke rolls off it, heavy and low. The card itself is drenched — a wet
+  splash printed across it that then runs down it in drips and dries
+  (`EssenceDrench`, a print, so calm motion keeps it) — and takes no white
+  blink of its own, which would wash the blood out. Kelvin's
   Frost Grenade is a pineapple grenade (`solid.ts`: a lathed shell cut into a
   grid of segments, its fuse dark) that bursts into the snowflake stamped on
   it: a star of cold racing down six arms, spikes of ice that erupt out of the

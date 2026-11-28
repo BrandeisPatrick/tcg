@@ -311,7 +311,19 @@ export interface Web extends Timed {
   seed: number;
 }
 
-export type Ent = Particle | Ring | Flash | Decal | Bolt | Tracer | Orb | Dome | Pillar | Wall | Lightning | Sigil | Hole | Web;
+/** Blood erupting out of a card (Essence Bomb): a column of it shot up out
+ *  of the print, and a crown of it thrown up in a ring round its foot, its rim
+ *  torn into points, both falling back as it dies. `r` is the crown's reach on
+ *  the table, `h` the column's height. */
+export interface Gush extends Timed {
+  t: 'gush';
+  x: number; y: number;
+  r: number; h: number;
+  color: string; alt: string;
+  seed: number;
+}
+
+export type Ent = Particle | Ring | Flash | Decal | Bolt | Tracer | Orb | Dome | Pillar | Wall | Lightning | Sigil | Hole | Web | Gush;
 
 export interface World {
   ents: Ent[];
