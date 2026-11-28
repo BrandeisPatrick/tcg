@@ -227,12 +227,20 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   open: its two halves (clones of the live tile, with the card's thickness)
   part and curl up over the light coming through the cut, a curtain of teal
   light stands in it, glass thrown off either side;
-  **Bleed** instead tears wounds across the print (`BleedGash`) that beat out
-  blood in time with a heartbeat — the card pulses red twice, and beads of
-  blood are sprayed off it, stretched along their flight, splashing where
-  they land on the table — then runs red down the print under a `BLEED`
-  sticker and drips onto the paper. A Bleed being put on (Decay, Serrated
-  Knives, Spirit Burn) tears one wound.
+  **Bleed** is a wound still open, not a fresh blow (`BleedGash`): two or
+  three cuts across the art — pointed slits, dark inside, the lips swollen,
+  wet and a little ragged (the knife was serrated), bruised round — that
+  swell with a heartbeat, twice, as the card pulses red. On each beat blood
+  is thrown up out of each cut in strings (a heavy drop leading, smaller ones
+  on its arc a beat behind; a drop is a dark tear with the lamp on its head),
+  and it wells at the lower lips and runs down the print *from the wounds*,
+  each run wandering and thinning behind the bead that leads it. The runs
+  that reach the card's edge drip off it, one heavy drop after another, and
+  every drop that lands pools on the paper — drawn out the way it was going,
+  its spatter ahead of it, wet and then dry. A Bleed being put on (Decay,
+  Serrated Knives, Spirit Burn) opens one cut, fresh: the lips part, past
+  their gape, and settle. It is always the same cut, high on the art and
+  clear of the sticker, so Shiv's knife lands in it.
 - **KO** — cracks race out from the impact, then the card itself breaks:
   `planShatter` (`shatterPlan.ts`, pure, pinned by `fx-shatter.spec.ts`) cuts
   it into shards that tile the rect exactly, each a clone of the live tile
@@ -248,12 +256,27 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   corpse underneath; a dome of the blast and a column of light go up where it
   stood, the `K.O.` sticker is slammed onto it and every other card on the
   table jumps. (A small screen gets leaner pieces: the back and the print.)
-- **tags** — Djinn's Mark opens a ring of runes on the table under the card
-  and hangs a smaller one over it, turning the other way, while a flame of the
-  mark per stack circles high and spirals in and the stacks' glyphs converge
-  on the print; then it goes up in a column of amber fire with a fireball
-  round its foot (`DjinnSigil`, `DjinnBlast` in `signature.tsx`; a mark being
-  added flares its ring briefly). Spirit Burn (its own tag, `spirit_burn`,
+- **tags** — Djinn's Mark is Mirage's mark, the game's own icon (an eye
+  under a heavy brow, a four-point star for its pupil, a pointed tear below),
+  painted on the stage in the mark's amber (the `Sigil` entity, form `eye`;
+  `eyePath` in `draw.ts` follows `public/status/djinns_mark.png`). One eye
+  per stack hangs in a row over the card's top — over the hero's head, as in
+  the game. A mark being added drops its eye out of the air into its place
+  in the row (`djinnMarkAdd`). At the cap (`DJINN_CAP`, 3) the engine sends the
+  third mark and the detonation together, so the dropped eye hands the row
+  over to the gathering (`djinnGather`, `MARKS_HANG`): the eyes fly in
+  together over the card's middle and where they meet one great eye forms
+  shut, opens inside a ring of art-deco rays, and its star kindles; as the
+  blow lands the star blazes and the eye is carried up and away, and the
+  djinn is let out of the card — a column of sand and fire twisting up out
+  of it, its bands of sand wound round and turning, fire between them, sand
+  and sparks flung out as it climbs, taller for more stacks (`djinnRelease`,
+  form `column`). No fireball: a djinn is sand and wind out of a lamp. The
+  card flares amber and falls into Mirage's violet dusk. Under calm motion
+  the game's mark is printed instead, one per stack, drawn together, and the
+  great eye on the card at the blow (`DjinnSigil`, `DjinnBlast`,
+  `DjinnMarkFlare` in `signature.tsx`; `DjinnConverge` in `hits.tsx`; the
+  tag's lead is 640 ms). Spirit Burn (its own tag, `spirit_burn`,
   280 ms behind the hit that set it off) is a second, magenta fireball. Reverb's dashed hoops drop out of the air onto the
   card, closing as they come down; Naptime's letters float off before the
   burst; Killing Blow is two slashes of light, each leaving its cut burning
@@ -272,7 +295,7 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   turns it lasts printed small beside it in the sticker's stencil capitals
   ("2T"; none for a status with no end, 99 and up). A second or third sticker on
   one card wears its mark smaller at its left end, clear of the one above. Some
-  add a flourish: stars orbiting for Stun, letters for Sleep, a flame pip per
+  add a flourish: stars orbiting for Stun, letters for Sleep, the mark per
   Djinn stack, a channel ring, a reticle closing on a Fixation, a Dome's outline
   drawing itself over the card, roots climbing a Rooted hero, a puff of smoke
   for a Rabbit and columns of light rising for a Last Stand. An id nothing has
@@ -319,9 +342,17 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   core hides it, its near half after, and the far half's light bent up over
   the top), matter spiralling in — while the enemy cards are dragged toward
   it (the `pull` impulse) and the table rumbles; it collapses into one blast
-  as the first blow lands. The timeline gives each the time it needs
-  (`signatureLead`: a lob 300 ms more than a bolt, a vacuum grenade 560, a
-  black hole 1200).
+  as the first blow lands. **Serrated Knives** is Shiv's knife itself, as his
+  skill icon draws it (a clip-point blade, its spine serrated, a dark grip):
+  thrown flat and fast at each target, spinning, two ghosts of it a few
+  frames behind (`KnifeThrow`); it lands point first in the card and stands
+  there a moment, quivering, leaning out of the print toward the lens with
+  its shadow on the card (`KnifeHit`, in place of the spirit burst) — a glint,
+  sparks off the steel kicked back the way it came, the first blood thrown on
+  (`knifeStrike`) — and is gone, leaving the cut its Bleed runs from. The
+  timeline gives each the time it needs (`signatureLead`: a lob 300 ms more
+  than a bolt, a vacuum grenade 560, a black hole 1200, a knife nothing — it
+  is as quick as a bolt).
 - **the ultimate** (`UltMomentFlash.tsx`) — the name plate is dropped onto
   the table from above; where it lands every card bobs, a shockwave rolls
   out and speed lines burst from behind it.

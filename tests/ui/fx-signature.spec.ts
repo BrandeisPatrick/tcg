@@ -3,10 +3,11 @@ import type { CastFx, FxEvent, HitFx } from '@/engine/types';
 import { FX_TIMING as T, TAG_INFO } from '@/ui/effects/fx/fxCatalog';
 import { buildFxTimeline } from '@/ui/effects/fx/fxTimeline';
 import { AFTER_BLAST, VORTEX_PULL, signatureLead, signatureOf } from '@/ui/effects/fx/signatures';
-import { castLandings } from '@/ui/effects/fx/signature';
+import { castLandings, woundsOn } from '@/ui/effects/fx/signature';
 import { type Bolt, type Decal, type Ent, type Hole, type Particle, type Sigil, type Web, createWorld, step } from '@/ui/effects/fx/stage/sim';
 import {
-  bloodSpray, blackHole, djinnWisps, fireball, flames, frostBurst, lob, sigil, singularity, vortexPop, web,
+  BLOOD, MARKS_HANG, bleedSpill, bloodSpray, blackHole, djinnGather, djinnMarkAdd, djinnRelease, fireball, flames, frostBurst, knifeStrike, lob,
+  markRow, sigil, singularity, vortexPop, web,
 } from '@/ui/effects/fx/stage/emitters';
 
 /** Signature moves bring their own look — a bomb lobbed over the table, a
@@ -34,6 +35,23 @@ describe('which moves are signatures', () => {
     expect(signatureOf(castOf('spell', 'vortex_web'))).toMatchObject({ kind: 'bomb', flavor: 'vortex' });
     expect(signatureOf(castOf('spell', 'alchemical_fire'))).toMatchObject({ kind: 'bomb', flavor: 'fire' });
     expect(signatureOf(castOf('ult', 'ult_dynamo'))).toMatchObject({ kind: 'singularity' });
+    expect(signatureOf(castOf('skill', 'hero_shiv'))).toMatchObject({ kind: 'knife' });
+  });
+
+  it('a thrown knife is as quick as a bolt: it takes no lead of its own', () => {
+    expect(signatureLead(signatureOf(castOf('skill', 'hero_shiv')))).toBe(0);
+  });
+
+  it("the cut a knife opens is the one its Bleed runs from: a single wound is always the same, wherever it is seeded", () => {
+    expect(woundsOn(100, 140, 1, 3)).toEqual(woundsOn(100, 140, 1, 99));
+    const [cut] = woundsOn(100, 140, 1, 3);
+    // High on the art, clear of the sticker under it, rising to the right.
+    expect(cut.y).toBeLessThan(140 * 0.4);
+    expect(cut.angle).toBeLessThan(0);
+    // More cuts lie one under the next.
+    const three = woundsOn(100, 140, 3, 7);
+    expect(three).toHaveLength(3);
+    expect(three[0].y).toBeLessThan(three[2].y);
   });
 
   it('leaves everything else to its plain look: other casts, an item put on, no cast at all', () => {
@@ -185,13 +203,105 @@ describe('what the stage throws for a signature', () => {
     expect(sparks.every((s) => s.z > 40)).toBe(true);
   });
 
-  it("Djinn's Mark: a ring of runes, and a flame per stack that spirals into the card", () => {
+  it('blood flies in strings, not beads: a heavy drop leads, smaller ones follow it on the same arc', () => {
+    const ents = bloodSpray({ at, seed: 4, count: 9, dir: -Math.PI / 2 });
+    const drops = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'drop');
+    expect(drops).toHaveLength(9);
+    // Followers: a smaller drop a beat behind the one before it, going the same way.
+    const followers = drops.filter((d, i) => i > 0 && d.delay > drops[i - 1].delay && d.size < drops[i - 1].size
+      && Math.abs(Math.atan2(d.vy, d.vx) - Math.atan2(drops[i - 1].vy, drops[i - 1].vx)) < 1e-6);
+    expect(followers.length).toBeGreaterThanOrEqual(3);
+    expect(drops.every((d) => d.color === BLOOD)).toBe(true);
+  });
+
+  it('a splat lands drawn out the way its drop was going, and lies a while as a pool', () => {
+    const world = run(bloodSpray({ at, seed: 4, count: 3, dir: 0, spread: 0.01, power: 1.4 }), 0.9);
+    const pools = world.ents.filter((e): e is Decal => e.t === 'decal');
+    expect(pools).toHaveLength(3);
+    for (const p of pools) {
+      expect(Math.abs(p.angle!)).toBeLessThan(0.05);
+      expect(p.stretch!).toBeGreaterThan(0.2);
+      expect(p.life).toBeGreaterThan(2);
+    }
+  });
+
+  it('blood drips off the card where its runs reach the edge, one after another', () => {
+    const drips = bleedSpill({ at, width: 80, seed: 1, count: 6, xs: [380, 420], gap: 150 }) as Particle[];
+    expect(drips).toHaveLength(6);
+    expect(new Set(drips.map((d) => Math.round(d.x / 10) * 10))).toEqual(new Set([380, 420]));
+    // Each run's drips come in turn, not at once.
+    const fromFirst = drips.filter((d) => Math.abs(d.x - 380) < 5).map((d) => d.delay);
+    expect(Math.max(...fromFirst) - Math.min(...fromFirst)).toBeGreaterThan(0.2);
+  });
+
+  it("Djinn's Mark: one eye per stack hangs over the card's top, in a row", () => {
+    const row = markRow(at, 100, 140, 3);
+    expect(row).toHaveLength(3);
+    expect(row.every((m) => m.y < at.y && m.z > 40)).toBe(true);
+    expect(row[0].x).toBeLessThan(row[1].x);
+    expect(row[1].x).toBeLessThan(row[2].x);
+    expect(markRow(at, 100, 140, 9)).toHaveLength(4);
+  });
+
+  it("Djinn's Mark gathering: the stacks' eyes fly in and one great eye opens over the card, going off as the gathering ends", () => {
+    const dur = 640;
+    const ents = djinnGather({ at, w: 100, h: 140, stacks: 3, color: '#e6a861', hot: '#ffe2a8', seed: 2, dur });
+    const eyes = ents.filter((e): e is Sigil => e.t === 'sigil' && e.form === 'eye');
+    const small = eyes.filter((e) => e.move);
+    const [great] = eyes.filter((e) => e.burst != null);
+    expect(small).toHaveLength(3);
+    // They hang where the row is, and arrive where the great eye opens, as it opens.
+    for (const e of small) {
+      expect(e.move!.y).toBeLessThan(at.y);
+      expect(e.x).toBe(great.x);
+      expect(e.delay + e.life).toBeCloseTo(great.delay, 1);
+    }
+    expect(great.r).toBeGreaterThan(small[0].r * 2);
+    expect(great.open).toBeGreaterThan(0);
+    expect(great.delay + great.burst!).toBeCloseTo(dur / 1000, 5);
+    // And a ring round it, art-deco.
+    expect(ents.some((e) => e.t === 'sigil' && e.form === 'ring')).toBe(true);
+  });
+
+  it('a mark that makes the cap hands its eyes to the gathering; one that does not hangs its time', () => {
+    const add = (handOver?: number) => (djinnMarkAdd({ at, w: 100, h: 140, stacks: 2, color: '#e6a861', hot: '#ffe2a8', seed: 1, hold: 900, handOver })
+      .filter((e): e is Sigil => e.t === 'sigil'));
+    const plain = add();
+    expect(plain).toHaveLength(2);
+    // The new one drops out of the air into its place.
+    const fresh = plain.find((e) => e.move)!;
+    expect(fresh.move!.z).toBeGreaterThan(fresh.z + 100);
+    for (const e of plain) expect(e.delay + e.life).toBeCloseTo(0.9, 5);
+    for (const e of add(350)) expect(e.delay + e.life).toBeCloseTo(0.35, 5);
+    expect(MARKS_HANG).toBeGreaterThan(0);
+  });
+
+  it('the djinn let out: a twisting column out of the card, taller for more stacks, sand and fire wound up round it', () => {
+    const ents = djinnRelease({ at, r: 50, stacks: 3, color: '#e6a861', hot: '#ffe2a8', seed: 3 });
+    const [col] = ents.filter((e): e is Sigil => e.t === 'sigil' && e.form === 'column');
+    expect(col).toMatchObject({ x: at.x, y: at.y });
+    const tall = (stacks: number) => (djinnRelease({ at, r: 50, stacks, color: '', hot: '', seed: 3 }).find((e) => e.t === 'sigil') as Sigil).h!;
+    expect(tall(3)).toBeGreaterThan(tall(1));
+    const sand = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'puff');
+    expect(sand.length).toBeGreaterThan(6);
+    // Wound round the column, and out from it as it climbs.
+    expect(sand.every((p) => p.orbit && p.orbit.pull < 0 && p.gravity < 0)).toBe(true);
+    // No fireball: a djinn is sand and wind out of a lamp.
+    expect(ents.some((e) => e.t === 'particle' && e.kind === 'flame')).toBe(false);
+  });
+
+  it('a sigil is a ring unless it is told otherwise', () => {
     const [s] = sigil({ at, r: 70, color: '#e6a861', seed: 1, life: 900, z: 70 }) as Sigil[];
-    expect(s).toMatchObject({ t: 'sigil', x: at.x, y: at.y, z: 70, r: 70 });
-    const wisps = djinnWisps({ at, r: 90, count: 3, color: '#ff9a3c', hot: '#ffd27a', seed: 2, dur: 460 }) as Particle[];
-    expect(wisps).toHaveLength(12);
-    run(wisps, 0.44);
-    for (const w of wisps) if (w.age > 0.4) expect(Math.hypot(w.x - at.x, w.y - at.y)).toBeLessThan(30);
+    expect(s).toMatchObject({ t: 'sigil', form: 'ring', x: at.x, y: at.y, z: 70, r: 70 });
+  });
+
+  it('Serrated Knives: a glint where it goes in, sparks kicked back, blood thrown on the way it was going', () => {
+    const ents = knifeStrike({ at, dir: 0, seed: 5 });
+    expect(kinds(ents)).toEqual(new Set(['flash', 'spark', 'drop', 'puff']));
+    const sparks = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'spark');
+    expect(sparks.every((p) => p.vx < 0)).toBe(true);
+    const drops = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'drop');
+    expect(drops.every((p) => p.vx > 0)).toBe(true);
   });
 
   it('a web is strung from its middle', () => {

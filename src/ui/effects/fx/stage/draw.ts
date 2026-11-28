@@ -515,19 +515,7 @@ function solidParticle(ctx: Ctx, cam: Camera, p: Particle): void {
       ctx.drawImage(img, pr.x + Math.cos(ang) * d - lr, pr.y + Math.sin(ang) * d * 0.7 - lift - lr, lr * 2, lr * 2);
     }
   } else if (p.kind === 'drop') {
-    // A bead in flight is drawn out along its path: a fast one is a streak
-    // with a round head.
-    const T = 0.03;
-    const back = project(cam, p.x - p.vx * T, p.y - p.vy * T, Math.max(0, p.z - p.vz * T));
-    const dx = pr.x - back.x;
-    const dy = pr.y - back.y;
-    const stretch = 1 + Math.min(1.8, Math.hypot(dx, dy) / Math.max(1, s * 2.2));
-    ctx.globalAlpha = a;
-    ctx.save();
-    ctx.translate(pr.x, pr.y);
-    ctx.rotate(Math.atan2(dy, dx));
-    ctx.drawImage(ball(p.color, p.alt), -s * (2 * stretch - 1), -s, s * 2 * stretch, s * 2);
-    ctx.restore();
+    drawDrop(ctx, cam, p, pr.x, pr.y, s, a);
   } else if (p.kind === 'flame') {
     // Its smoke first, darkening in as the fire goes out of it; then the
     // fire: three licks of its colour round its centre, turning and parting
@@ -566,6 +554,43 @@ function solidParticle(ctx: Ctx, cam: Camera, p: Particle): void {
   }
 }
 
+/** A drop of liquid in flight — blood, mostly: heavy, dark and wet. It is
+ *  drawn out along its path into a tear, a round head and a tail thinning
+ *  behind it (a fast one a long string, a slow one nearly round), its body in
+ *  its colour over a darker skin, and a glint of the lamp on its head. */
+function drawDrop(ctx: Ctx, cam: Camera, p: Particle, x: number, y: number, s: number, a: number): void {
+  const T = 0.045;
+  const back = project(cam, p.x - p.vx * T, p.y - p.vy * T, Math.max(0, p.z - p.vz * T));
+  const dx = x - back.x;
+  const dy = y - back.y;
+  const tail = s * 1.2 + Math.min(s * 7, Math.hypot(dx, dy));
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(dy, dx));
+  const tear = (r: number) => {
+    ctx.beginPath();
+    ctx.moveTo(-tail - r * 0.2, 0);
+    ctx.quadraticCurveTo(-r * 0.6, -r * 0.92, 0, -r);
+    ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
+    ctx.quadraticCurveTo(-r * 0.6, r * 0.92, -tail - r * 0.2, 0);
+    ctx.fill();
+  };
+  ctx.globalAlpha = a;
+  ctx.fillStyle = tint(p.color, -0.55);
+  tear(s * 1.12);
+  ctx.fillStyle = p.color;
+  tear(s * 0.92);
+  // The lamp is up and behind the top of the screen: its glint sits on that
+  // side of the head, whichever way the drop flies.
+  ctx.rotate(-Math.atan2(dy, dx));
+  ctx.globalAlpha = a * 0.85;
+  ctx.fillStyle = '#ffe9e2';
+  ctx.beginPath();
+  ctx.ellipse(-s * 0.3, -s * 0.38, s * 0.3, s * 0.2, -0.6, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
 /** The dark a big light stands in. Light added onto a cream sheet burns out
  *  to white at once; with the sheet darkened under it first — the way a bright
  *  thing darkens what is round it to the eye — it keeps its colour. */
@@ -599,11 +624,10 @@ function underLight(ctx: Ctx, cam: Camera, e: Ent): void {
       halo(e.color, e.x, e.y, e.r * 3, e.r * 2.5, 0.42 * Math.max(0, 1 - u));
       return;
     }
-    case 'sigil': {
-      const c = project(cam, e.x, e.y, e.z);
-      halo(e.color, c.x, c.y, e.r * c.k * 1.35, e.r * c.k * 1.35, 0.42 * sigilShown(e));
+    case 'sigil':
+      // The mark's own dark, and what of it is solid (an eye's body, a column's sand).
+      solidSigil(ctx, cam, e);
       return;
-    }
     case 'hole': {
       // Light falls into it: the table under it and the air round it go dark.
       const s = holeSize(e);
@@ -1117,68 +1141,276 @@ function glowStroke(ctx: Ctx, color: string, w: number, a: number): void {
   ctx.stroke();
 }
 
-/** How much of a sigil is showing: it opens out, burns, and goes out. */
+/** How much of a ring or a column is showing: it opens out, burns, and goes out. */
 function sigilShown(e: Sigil): number {
   const u = e.age / e.life;
   return Math.max(0, Math.min(1, u / 0.1) * Math.min(1, (1 - u) / 0.3));
 }
 
-/** A ring of runes: two circles with glyphs between them and a six-point
- *  star inside turning the other way, a small circle at its heart. */
-function lightSigil(ctx: Ctx, cam: Camera, e: Sigil): void {
+const smooth = (u: number) => {
+  const v = Math.min(1, Math.max(0, u));
+  return v * v * (3 - 2 * v);
+};
+
+/** An eye of the mark as it is now: where (it flies in if it is moving, and
+ *  bobs as it hangs), how big, how far open, how strongly it shows, and how
+ *  brightly its star burns — a great eye's kindles as it opens and blazes as
+ *  it goes off, when it is carried up out of the card, swelling as it fades. */
+function eyeNow(e: Sigil): { x: number; y: number; z: number; r: number; open: number; a: number; blaze: number } {
+  let x = e.x, y = e.y, z = e.z;
+  if (e.move) {
+    const m = e.move;
+    const u = smooth((e.age - m.at) / Math.max(0.01, m.dur));
+    x = m.x + (e.x - m.x) * u;
+    y = m.y + (e.y - m.y) * u;
+    z = m.z + (e.z - m.z) * u + Math.sin(Math.PI * u) * 16;
+  }
+  z += Math.sin(e.age * 5 + e.seed * TAU) * 2.5;
+  const open = e.open ? easeOut(e.age / e.open) : Math.min(1, e.age / 0.08);
+  let r = e.r;
+  let a = Math.min(1, e.age / 0.07);
+  let blaze = 0;
+  if (e.burst != null && e.age >= e.burst) {
+    const u = (e.age - e.burst) / Math.max(0.01, e.life - e.burst);
+    z += easeOut(u) * e.r * 2.6;
+    r *= 1 + easeOut(u) * 0.7;
+    a *= Math.pow(1 - u, 1.6);
+    blaze = Math.max(0, 1 - u * 1.4);
+  } else {
+    a *= Math.min(1, (e.life - e.age) / Math.min(0.12, e.life * 0.3));
+    if (e.burst != null && e.open) blaze = 0.4 * smooth((e.age - e.open * 0.5) / (e.open * 0.5));
+  }
+  return { x, y, z, r, open, a: Math.max(0, a), blaze };
+}
+
+/** A four-point star with curved sides, `rx` × `ry` to its points. */
+function starPath(ctx: Ctx, x: number, y: number, rx: number, ry: number): void {
+  const k = 0.16;
+  ctx.moveTo(x, y - ry);
+  ctx.quadraticCurveTo(x + rx * k, y - ry * k, x + rx, y);
+  ctx.quadraticCurveTo(x + rx * k, y + ry * k, x, y + ry);
+  ctx.quadraticCurveTo(x - rx * k, y + ry * k, x - rx, y);
+  ctx.quadraticCurveTo(x - rx * k, y - ry * k, x, y - ry);
+  ctx.closePath();
+}
+
+/** Mirage's mark, as the game's icon draws it (`public/status/djinns_mark.png`),
+ *  centred on its iris, `R` to either end of the brow: the heavy brow, the
+ *  upper lid's line under it with its ends flicked out, the round iris with
+ *  its star cut out of it, and the lower lid drawn down to a pointed tear.
+ *  `open` 0 is shut — the lids pressed together, no iris — and 1 is the icon.
+ *  Fill it even-odd, for the star. */
+function eyePath(ctx: Ctx, x: number, y: number, R: number, open: number): void {
+  const o = 0.12 + 0.88 * open;
+  const X = (u: number) => x + u * R;
+  const Y = (v: number) => y + v * R;
+  const L = (v: number) => y + v * o * R;
+  ctx.beginPath();
+  // The brow: two arcs meeting in points at either end.
+  ctx.moveTo(X(-1), Y(-0.35));
+  ctx.quadraticCurveTo(X(0), Y(-1.02), X(1), Y(-0.29));
+  ctx.quadraticCurveTo(X(0.02), Y(-0.62), X(-1), Y(-0.35));
+  ctx.closePath();
+  // The upper lid.
+  ctx.moveTo(X(-0.82), L(-0.1));
+  ctx.quadraticCurveTo(X(0), L(-0.78), X(0.88), L(-0.03));
+  ctx.quadraticCurveTo(X(0), L(-0.63), X(-0.82), L(-0.1));
+  ctx.closePath();
+  // The lower lid, and the tear it is drawn down to.
+  ctx.moveTo(X(-0.48), L(0.19));
+  ctx.quadraticCurveTo(X(-0.32), L(0.56), X(-0.1), L(0.61));
+  ctx.quadraticCurveTo(X(-0.02), L(0.66), X(0), Y(0.62 * o + 0.3));
+  ctx.quadraticCurveTo(X(0.02), L(0.66), X(0.1), L(0.61));
+  ctx.quadraticCurveTo(X(0.32), L(0.56), X(0.48), L(0.19));
+  ctx.quadraticCurveTo(X(0), L(0.66), X(-0.48), L(0.19));
+  ctx.closePath();
+  // The iris, the star cut out of it.
+  if (open > 0.03) {
+    ctx.moveTo(X(0.29), Y(0));
+    ctx.ellipse(X(0), Y(0), 0.29 * R, 0.29 * R * open, 0, 0, TAU);
+    starPath(ctx, X(0), Y(0), 0.15 * R, 0.15 * R * open);
+  }
+}
+
+/** How high a djinn's column has climbed, and how much of it is left. */
+function columnNow(e: Sigil): { top: number; fade: number } {
+  const u = e.age / e.life;
+  return { top: (e.h ?? 200) * easeOut(e.age / 0.24), fade: u < 0.45 ? Math.min(1, u / 0.04) : Math.max(0, 1 - (u - 0.45) / 0.55) };
+}
+
+/** The column's radius at height `z`: narrow where it touches the card,
+ *  flaring as it climbs. */
+const columnRadius = (e: Sigil, z: number) => e.r * (0.45 + 0.95 * Math.pow(Math.min(1, z / (e.h ?? 200)), 1.2));
+
+/** Walk one band wound round the column from its foot to `top`: `seg` gets
+ *  each stretch's two ends on the screen, how near the seat it passes (−1 the
+ *  far side, 1 the near) and how far up it is (0..1). */
+function columnBand(cam: Camera, e: Sigil, phase: number, top: number, steps: number,
+  seg: (x0: number, y0: number, x1: number, y1: number, near: number, up: number, k: number) => void): void {
+  const twist = (TAU * 1.4) / (e.h ?? 200);
+  let px = 0, py = 0;
+  for (let i = 0; i <= steps; i++) {
+    const z = (top * i) / steps;
+    const th = phase - e.age * e.spin + z * twist;
+    const rad = columnRadius(e, z);
+    const p = project(cam, e.x + Math.cos(th) * rad, e.y + Math.sin(th) * rad, z);
+    if (i) seg(px, py, p.x, p.y, Math.sin(th), i / steps, p.k);
+    px = p.x; py = p.y;
+  }
+}
+
+const SAND_LOW = '#5e3c4e';
+const SAND_HIGH = '#d6a463';
+
+/** What of the mark is solid, painted before the light: the dark it stands
+ *  in, and an eye's own body in the mark's ink — light alone would burn out
+ *  to white on the cream — or the column's bands of sand. */
+function solidSigil(ctx: Ctx, cam: Camera, e: Sigil): void {
+  const halo = (x: number, y: number, rx: number, a: number) => {
+    if (a < 0.02) return;
+    ctx.globalAlpha = a;
+    dab(ctx, tint(e.color, -0.74), x, y, rx);
+  };
+  if (e.form === 'eye') {
+    const m = eyeNow(e);
+    if (m.a <= 0.01) return;
+    const c = project(cam, m.x, m.y, m.z);
+    const R = m.r * c.k;
+    const sh = shadowOf(m.x, m.y, m.z);
+    ctx.globalAlpha = 0.22 * m.a / (1 + m.z / 120);
+    dab(ctx, '#000000', sh.x, sh.y, m.r * 1.1, m.r * 0.7);
+    halo(c.x, c.y, R * 1.65, 0.6 * m.a);
+    ctx.globalAlpha = m.a;
+    ctx.fillStyle = e.color;
+    eyePath(ctx, c.x, c.y, R, m.open);
+    ctx.fill('evenodd');
+    return;
+  }
   const a = sigilShown(e);
-  if (a <= 0.01) return;
+  if (e.form === 'column') {
+    const { top, fade } = columnNow(e);
+    if (fade <= 0.01 || top < 2) return;
+    for (let j = 0; j <= 3; j++) {
+      const z = (top * j) / 3;
+      const p = project(cam, e.x, e.y, z);
+      halo(p.x, p.y, columnRadius(e, z) * p.k * 1.6, 0.34 * fade);
+    }
+    ctx.lineCap = 'round';
+    const B = 7;
+    for (let b = 0; b < B; b++) {
+      columnBand(cam, e, e.seed * TAU + (b / B) * TAU, top, 16, (x0, y0, x1, y1, near, up, k) => {
+        ctx.globalAlpha = fade * (0.68 + 0.3 * near) * (1 - Math.pow(up, 4));
+        ctx.strokeStyle = up < 0.3 ? SAND_LOW : tint(SAND_HIGH, -0.45 * (1 - up) - (near < 0 ? 0.25 : 0));
+        ctx.lineWidth = e.r * (0.28 + 0.3 * up) * k * (near > 0 ? 1 : 0.75);
+        line(ctx, x0, y0, x1, y1);
+      });
+    }
+    return;
+  }
+  const c = project(cam, e.x, e.y, e.z);
+  halo(c.x, c.y, e.r * c.k * 1.35, 0.42 * a);
+}
+
+/** The light of the mark: an eye's glow and its star; a ring of light; the
+ *  fire wound through the column and the heat at its heart. */
+function lightSigil(ctx: Ctx, cam: Camera, e: Sigil): void {
+  if (e.form === 'eye') {
+    const m = eyeNow(e);
+    if (m.a <= 0.01) return;
+    const c = project(cam, m.x, m.y, m.z);
+    const R = m.r * c.k;
+    ctx.globalAlpha = 0.3 * m.a;
+    put(ctx, glow(e.color), c.x, c.y, R * 1.5);
+    ctx.globalAlpha = 0.22 * m.a;
+    ctx.fillStyle = e.alt;
+    eyePath(ctx, c.x, c.y, R, m.open);
+    ctx.fill('evenodd');
+    if (m.blaze > 0.01 && m.open > 0.05) {
+      // The star kindles in the dark of the iris, and blazes.
+      ctx.globalAlpha = m.a * Math.min(0.75, m.blaze * 1.4);
+      put(ctx, glow(e.alt), c.x, c.y, R * (0.3 + m.blaze * 0.55));
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      starPath(ctx, c.x, c.y, R * (0.15 + m.blaze * 0.5), R * (0.15 + m.blaze * 0.5) * m.open);
+      ctx.fill();
+    }
+    return;
+  }
+  const shown = sigilShown(e);
+  if (shown <= 0.01) return;
+  if (e.form === 'column') {
+    const { top, fade } = columnNow(e);
+    if (fade <= 0.01 || top < 2) return;
+    // The heat at its heart, climbing it.
+    for (let j = 0; j <= 4; j++) {
+      const z = (top * j) / 4;
+      const p = project(cam, e.x, e.y, z);
+      ctx.globalAlpha = 0.12 * fade;
+      put(ctx, glow(e.color), p.x, p.y, columnRadius(e, z) * p.k * 0.8);
+    }
+    const foot = project(cam, e.x, e.y, 4);
+    ctx.globalAlpha = 0.4 * fade * Math.max(0, 1 - e.age / (e.life * 0.5));
+    put(ctx, glow(e.alt), foot.x, foot.y, e.r * 1.1);
+    // Fire wound through the sand, between its bands.
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let b = 0; b < 3; b++) {
+      ctx.beginPath();
+      let first = true;
+      columnBand(cam, e, e.seed * TAU + ((b + 0.5) / 3) * TAU, top * 0.92, 14, (x0, y0, x1, y1) => {
+        if (first) { ctx.moveTo(x0, y0); first = false; }
+        ctx.lineTo(x1, y1);
+      });
+      glowStroke(ctx, e.color, Math.max(1.2, e.r * 0.06), fade * 0.75);
+    }
+    return;
+  }
+  // A ring, art-deco: two circles with a sunburst of rays between them,
+  // stepped chevrons at its quarters pointing out, a ring of beads inside.
+  // It frames the eye; it is not the show, so it burns low.
+  const a = shown * 0.6;
   const c = project(cam, e.x, e.y, e.z);
   const R = e.r * c.k * (0.6 + 0.4 * easeOut((e.age / e.life) / 0.16));
   const turn = e.age * e.spin + e.seed * TAU;
-  const w = Math.max(1, R * 0.028);
-  ctx.globalAlpha = a * 0.28;
+  const w = Math.max(1, R * 0.026);
+  ctx.globalAlpha = a * 0.22;
   put(ctx, glow(e.color), c.x, c.y, R * 1.3);
   ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  ctx.lineJoin = 'miter';
   ctx.beginPath();
   ctx.arc(c.x, c.y, R, 0, TAU);
-  ctx.moveTo(c.x + R * 0.82, c.y);
-  ctx.arc(c.x, c.y, R * 0.82, 0, TAU);
+  ctx.moveTo(c.x + R * 0.8, c.y);
+  ctx.arc(c.x, c.y, R * 0.8, 0, TAU);
   glowStroke(ctx, e.color, w * 1.1, a);
-  // The glyphs: bars, chevrons and rings, in a band between the circles.
-  const rng = seeded(Math.floor(e.seed * 1e6) + 3);
-  const N = 14;
-  const r0 = R * 0.86;
-  const r1 = R * 0.96;
-  const h = (r1 - r0) / 2;
   ctx.beginPath();
+  const N = 40;
   for (let i = 0; i < N; i++) {
     const ang = turn + (i / N) * TAU;
+    const r1 = i % 2 ? R * 0.9 : R * 0.96;
+    ctx.moveTo(c.x + Math.cos(ang) * R * 0.83, c.y + Math.sin(ang) * R * 0.83);
+    ctx.lineTo(c.x + Math.cos(ang) * r1, c.y + Math.sin(ang) * r1);
+  }
+  glowStroke(ctx, e.alt, w * 0.6, a * 0.8);
+  ctx.beginPath();
+  for (let q = 0; q < 4; q++) {
+    const ang = -turn * 0.6 + Math.PI / 4 + (q / 4) * TAU;
     const ox = Math.cos(ang), oy = Math.sin(ang);
     const tx = -oy, ty = ox;
-    const mx = c.x + ox * (r0 + h), my = c.y + oy * (r0 + h);
-    const kind = Math.floor(rng() * 3);
-    if (kind === 0) {
-      ctx.moveTo(c.x + ox * r0, c.y + oy * r0);
-      ctx.lineTo(c.x + ox * r1, c.y + oy * r1);
-    } else if (kind === 1) {
-      ctx.moveTo(mx - tx * h - ox * h, my - ty * h - oy * h);
-      ctx.lineTo(mx + ox * h, my + oy * h);
-      ctx.lineTo(mx + tx * h - ox * h, my + ty * h - oy * h);
-    } else {
-      ctx.moveTo(mx + h * 0.75, my);
-      ctx.arc(mx, my, h * 0.75, 0, TAU);
+    for (let s = 0; s < 3; s++) {
+      const tip = R * (0.74 - s * 0.07);
+      const back = tip - R * 0.08;
+      const half = R * (0.05 + s * 0.035);
+      ctx.moveTo(c.x + ox * back + tx * half, c.y + oy * back + ty * half);
+      ctx.lineTo(c.x + ox * tip, c.y + oy * tip);
+      ctx.lineTo(c.x + ox * back - tx * half, c.y + oy * back - ty * half);
     }
   }
-  glowStroke(ctx, e.alt, w * 0.7, a);
-  // The star — two triangles — and the circle at its heart.
-  ctx.beginPath();
-  const rs = R * 0.79;
-  for (const off of [0, Math.PI / 3]) {
-    for (let k = 0; k <= 3; k++) {
-      const ang = -turn * 1.5 + off + (k / 3) * TAU;
-      const x = c.x + Math.cos(ang) * rs, y = c.y + Math.sin(ang) * rs;
-      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
+  for (let i = 0; i < 24; i++) {
+    const ang = -turn * 0.6 + (i / 24) * TAU;
+    const bx = c.x + Math.cos(ang) * R * 0.5, by = c.y + Math.sin(ang) * R * 0.5;
+    ctx.moveTo(bx + w * 0.9, by);
+    ctx.arc(bx, by, w * 0.9, 0, TAU);
   }
-  ctx.moveTo(c.x + R * 0.36, c.y);
-  ctx.arc(c.x, c.y, R * 0.36, 0, TAU);
   glowStroke(ctx, e.color, w * 0.8, a * 0.85);
 }
 
@@ -1378,26 +1610,61 @@ function drawDecal(ctx: Ctx, e: Decal): void {
     ctx.stroke();
     return;
   }
-  ctx.globalAlpha = a * 0.85;
-  ctx.fillStyle = e.color;
-  ctx.beginPath();
-  ctx.arc(e.x, e.y, r * 0.58, 0, TAU);
-  for (let i = 0; i < 7; i++) {
-    const ang = (i / 7) * TAU + rng() * 0.6;
-    const d = r * (0.45 + rng() * 0.55);
-    const rr = r * (0.14 + rng() * 0.2);
-    const x = e.x + Math.cos(ang) * d;
-    const y = e.y + Math.sin(ang) * d;
-    ctx.moveTo(x + rr, y);
-    ctx.arc(x, y, rr, 0, TAU);
+  drawSplat(ctx, e, r, a, rng);
+}
+
+/** Where a drop struck: a pool, drawn out the way it was going (a drip lands
+ *  round, a flung drop long) with a few beads of spatter thrown on ahead of
+ *  it. It spreads a moment after it lands, lies wet — a darker rim, the lamp
+ *  caught on it — and dries dark as it goes. */
+function drawSplat(ctx: Ctx, e: Decal, r0: number, a: number, rng: () => number): void {
+  const spread = 0.8 + 0.2 * easeOut(e.age / 0.3);
+  const r = r0 * spread;
+  const st = e.stretch ?? 0;
+  const ang = e.angle ?? rng() * TAU;
+  const dry = Math.min(1, e.age / e.life);
+  const salt = Math.floor(rng() * 1e9);
+  // The rim and the body are one shape, drawn twice from the same numbers.
+  const shape = (color: string, alpha: number, grow: number) => {
+    const rng = seeded(salt);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * (0.62 + st * 0.5) * grow, r * (0.56 - st * 0.12) * grow, 0, 0, TAU);
+    // Lobes round its rim, so the pool is not a lozenge.
+    for (let i = 0; i < 5; i++) {
+      const t = (i / 5) * TAU + rng() * 0.7;
+      const d = r * (0.42 + rng() * 0.18);
+      const rr = r * (0.16 + rng() * 0.12) * grow;
+      const x = Math.cos(t) * d * (1 + st * 0.6), y = Math.sin(t) * d * 0.8;
+      ctx.moveTo(x + rr, y);
+      ctx.arc(x, y, rr, 0, TAU);
+    }
+    // The spatter, ahead along its way.
+    for (let i = 0; i < 2 + Math.round(st * 3); i++) {
+      const d = r * (1 + i * 0.42 + rng() * 0.3) * (0.7 + st * 0.6);
+      const rr = r * (0.14 - i * 0.02 + rng() * 0.06) * grow;
+      const x = d, y = (rng() - 0.5) * r * 0.5;
+      ctx.moveTo(x + rr, y);
+      ctx.arc(x, y, rr, 0, TAU);
+    }
+    ctx.fill();
+  };
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.rotate(ang);
+  shape(tint(e.color, -0.6), a * 0.9, 1.08);
+  shape(tint(e.color, -0.28 * dry), a * 0.92, 0.9);
+  ctx.restore();
+  // Wet: the lamp on the pool while it is fresh.
+  const wet = a * 0.55 * (1 - dry);
+  if (wet > 0.02) {
+    ctx.globalAlpha = wet;
+    ctx.fillStyle = '#ffe9e2';
+    ctx.beginPath();
+    ctx.ellipse(e.x - r * 0.2, e.y - r * 0.22, r * 0.2, r * 0.09, -0.5, 0, TAU);
+    ctx.fill();
   }
-  ctx.fill();
-  // Wet: a glint on the pool while it is fresh.
-  ctx.globalAlpha = a * 0.4 * (1 - Math.min(1, e.age / half));
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.ellipse(e.x - r * 0.18, e.y - r * 0.2, r * 0.2, r * 0.1, -0.5, 0, TAU);
-  ctx.fill();
 }
 
 // ---------------------------------------------------------------------------
@@ -1457,7 +1724,14 @@ export function boundsOf(world: World, cam: Camera): Bounds | null {
         for (const pts of all) for (let i = 0; i < pts.length; i += 3) body(pts[i], pts[i + 1], pts[i + 2], e.width * 6 + 10);
         break;
       }
-      case 'sigil': body(e.x, e.y, e.z, e.r * 1.45 + 12); break;
+      case 'sigil':
+        // An eye flies in from where it hung and is carried up as it goes
+        // off; a column stands `h` high.
+        body(e.x, e.y, e.z, e.r * 1.8 + 12);
+        if (e.move) body(e.move.x, e.move.y, e.move.z + 20, e.r * 1.8 + 12);
+        if (e.burst != null) body(e.x, e.y, e.z + e.r * 2.8, e.r * 3 + 12);
+        if (e.h) body(e.x, e.y, e.h, e.r * 1.8 + 12);
+        break;
       // The disk leans toward the lens, so it is bigger on the screen than on the table.
       case 'hole': body(e.x, e.y, e.z, e.r * 6 + 20); break;
       case 'web': take(e.x, e.y, e.r * 1.2 + 24); break;

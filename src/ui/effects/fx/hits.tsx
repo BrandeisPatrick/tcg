@@ -14,18 +14,18 @@
  *           column of light stands in it, embers winding toward the viewer
  *   pure    raw — a slash of light crosses the card; its halves curl up off
  *           the table over the light coming through the cut, glass thrown off
- *           either side; Bleed instead runs red down the print and drips onto
- *           the paper
+ *           either side; Bleed instead is a wound still open, beating out
+ *           blood that runs down the print from it and drips onto the paper
  *   KO      the print cracks from the impact point, then the card itself
  *           breaks into shards that fly off the table; the K.O. sticker is
  *           slammed down on what is left
  *
- * Tagged hits add their own lead-in before the impact: Djinn's Mark rings
- * the card in runes while its glyphs converge, then goes up in amber fire, an
- * Echo's hoops drop onto the card, Naptime's letters float off before the
+ * Tagged hits add their own lead-in before the impact: Djinn's Mark's eyes
+ * come together over the card into one great eye that opens and goes off,
+ * letting out a column of sand and fire, an Echo's hoops drop onto the card, Naptime's letters float off before the
  * burst, a Killing Blow is two slashes of light, a Ricochet bounces in, Tesla
- * arcs across. A signature move's own hit (a bomb landing: signature.tsx)
- * goes off in its own blast instead of the damage type's, and Bleed and
+ * arcs across. A signature move's own hit (a bomb landing, a knife standing
+ * in the card: signature.tsx) brings its own instead of the damage type's, and Bleed and
  * Spirit Burn have theirs.
  */
 import { motion } from 'framer-motion';
@@ -38,8 +38,9 @@ import { type Pt, type Rect, angleOf, center, clamp, edgePoint, scatterInRect, s
 import { Bolt, EASE_OUT, Fixed, Gunfire, ImpactFlash, LightningArc, Numeral, Sheen, Stamp, Wash, numeralSize, sec } from './primitives';
 import { ShatterPieces, TearHalves } from './shatter';
 import { useStage } from './stage/FxStage';
-import { bleedSpill, chads, gunImpact, koBlast, pureTear, ring, slash, sparks, spiritBurst, stampDust, wall } from './stage/emitters';
-import { BleedGash, BombBlast, DjinnBlast, DjinnSigil, SpiritBurnBlast } from './signature';
+import { chads, gunImpact, koBlast, pureTear, ring, slash, sparks, spiritBurst, stampDust, wall } from './stage/emitters';
+import { BleedGash, BombBlast, DjinnBlast, DjinnSigil, KnifeHit, SpiritBurnBlast } from './signature';
+import { StatusMark } from '../../card/statusMarks';
 import type { Signature } from './signatures';
 
 const stampSize = (rect: Rect) => clamp(Math.round(rect.width * 0.1), 11, 22);
@@ -111,6 +112,7 @@ export function HitImpact({ ev, rect, sourceRect, tile, at, hold, ownerInk = FX_
 
       {/* Impact: a signature's own, a tag's own, or the damage type's. */}
       {bomb ? <BombBlast sig={bomb} rect={rect} at={at} hold={hold} seed={seed} crowd={crowd} />
+        : signature?.kind === 'knife' ? <KnifeHit rect={rect} at={at} seed={seed} dir={blow} />
         : tag === 'djinns_mark' ? <DjinnBlast rect={rect} stacks={ev.stacks ?? 3} at={at} hold={hold} seed={seed} />
           : tag === 'spirit_burn' ? <SpiritBurnBlast rect={rect} at={at} hold={hold} seed={seed} />
             : (
@@ -393,40 +395,16 @@ function PureBurst({ rect, tile, at, hold, seed, z = 80 }: {
   );
 }
 
+/** A Bleed tick: the wounds are still open (BleedGash) — two, or three for a
+ *  heavy tick — and they beat out blood that runs down the print from them
+ *  and drips off the card; the card darkens round them as it loses it. */
 function BleedDrips({ rect, amount, at, hold, seed, z = 80 }: { rect: Rect; amount: number; at: number; hold: number; seed: number; z?: number }) {
-  const rng = seeded(seed);
-  const n = clamp(1 + amount, 2, 5);
-  // Torn open, it beats out blood (BleedGash); what runs down the print
-  // drips off its lower edge onto the paper.
-  useStage((s) => s.at(at + 420, (stage) => stage.add(bleedSpill({
-    at: { x: rect.left + rect.width / 2, y: rect.top + rect.height - 6 }, width: rect.width * 0.7, seed, count: n + 2, density: stage.density,
-  }))));
   return (
     <>
-    <BleedGash rect={rect} at={at} hold={hold} seed={seed + 3} cuts={amount >= 3 ? 3 : 2} power={clamp(0.7 + amount * 0.1, 0.8, 1.2)} />
-    <Fixed rect={rect} clip z={z}>
-      <Wash color={poster.redDeep} peak={0.4} at={at} dur={hold * 0.9} />
-      {Array.from({ length: n }, (_, i) => {
-        const x = rect.width * (0.15 + rng() * 0.7);
-        const w = 4 + rng() * 4;
-        const h = rect.height * (0.3 + rng() * 0.4);
-        return (
-          <motion.div key={i}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: [0, h * 0.6, h, h], opacity: [0, 1, 1, 0] }}
-            transition={{ duration: sec(hold * 0.85), delay: sec(at + i * 70), times: [0, 0.25, 0.6, 1], ease: 'easeIn' }}
-            style={{
-              position: 'absolute', left: x - w / 2, top: -2, width: w,
-              background: `linear-gradient(90deg, ${poster.red}, ${poster.red} 55%, ${poster.redDeep})`,
-              borderRadius: `0 0 ${w}px ${w}px`,
-              boxShadow: '1px 2px 0 rgba(0, 0, 0, 0.3)',
-            }}
-          >
-            <div style={{ position: 'absolute', left: -w * 0.35, bottom: -w * 0.6, width: w * 1.7, height: w * 1.7, borderRadius: '50%', background: `radial-gradient(circle at 35% 30%, #f06a5c, ${poster.red} 45%, ${poster.redDeep})`, boxShadow: '1px 2px 0 rgba(0, 0, 0, 0.3)' }} />
-          </motion.div>
-        );
-      })}
-    </Fixed>
+      <Fixed rect={rect} clip z={z}>
+        <Wash color="#3a0508" peak={0.32} at={at - 60} dur={hold * 0.95} radial holdFrac={0.6} />
+      </Fixed>
+      <BleedGash rect={rect} at={at} hold={hold} seed={seed + 3} cuts={amount >= 3 ? 3 : 2} power={clamp(0.7 + amount * 0.1, 0.8, 1.2)} />
     </>
   );
 }
@@ -477,53 +455,41 @@ export function KoSticker({ rect, at, hold, seed }: { rect: Rect; at: number; ho
 // Unique lead-ins.
 // ---------------------------------------------------------------------------
 
-/** Mirage's mark — a crescent with a flame. */
-function DjinnGlyph({ color }: { color: string }) {
-  return (
-    <svg viewBox="0 0 24 24" width="100%" height="100%">
-      <path d="M14 3 A 9 9 0 1 0 14 21 A 7 7 0 1 1 14 3 Z" fill={color} stroke={poster.ink} strokeWidth="1" />
-      <path d="M16 8 C 19 11, 19 14, 16 17 C 13 14, 13.5 11, 16 8 Z" fill={FX_INK.cream} stroke={poster.ink} strokeWidth="0.8" />
-    </svg>
-  );
-}
-
-/** The mark's stacks ring the card, spin inward and gather into a glow,
- *  with motes drawn down out of the air after them. */
+/** Djinn's Mark gathering before it goes off. On the stage (DjinnSigil) the
+ *  stacks' eyes hang over the card, fly in together and become one great eye
+ *  that opens; on the card its light comes up under them. Under calm motion
+ *  the stage draws nothing, so the eyes are printed instead — the game's own
+ *  mark, one per stack in a row over the card, drawn in together. */
 function DjinnConverge({ rect, stacks, at, dur, seed, z = 85 }: { rect: Rect; stacks: number; at: number; dur: number; seed: number; z?: number }) {
+  const calm = useFxCalm();
   const n = clamp(stacks, 1, 4);
   const amber = TAG_INFO.djinns_mark.ink;
-  const r = rect.width * 0.44;
-  const cx = rect.width / 2;
-  const cy = rect.height / 2;
-  const size = clamp(rect.width * 0.17, 18, 34);
-  const glow = rect.width * 0.5;
+  const size = clamp(rect.width * 0.22, 18, 40);
+  const glow = rect.width * 0.9;
   return (
     <>
-    {/* The runes and the flames of the marks, on the stage. */}
     <DjinnSigil rect={rect} stacks={n} at={at} dur={dur} seed={seed} />
     <Fixed rect={rect} z={z}>
-      {Array.from({ length: n }, (_, i) => {
-        const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
-        const x0 = Math.cos(a) * r;
-        const y0 = Math.sin(a) * r;
+      {calm && Array.from({ length: n }, (_, i) => {
+        const x0 = (i - (n - 1) / 2) * size * 1.15;
         return (
           <motion.div key={i}
-            initial={{ x: x0, y: y0, scale: 1, opacity: 0, rotate: 0 }}
-            animate={{ x: [x0, x0 * 0.75, 0], y: [y0, y0 * 0.75, 0], scale: [1.5, 1.2, 0.45], opacity: [0, 1, 1], rotate: [0, 120, 260] }}
-            transition={{ duration: sec(dur), delay: sec(at), ease: [0.4, 0, 0.8, 1], times: [0, 0.35, 1] }}
-            style={{ position: 'absolute', left: cx - size / 2, top: cy - size / 2, width: size, height: size, filter: 'drop-shadow(0 6px 3px rgba(0, 0, 0, 0.5))' }}
+            initial={{ x: x0, opacity: 0 }}
+            animate={{ x: [x0, x0, 0], opacity: [0, 1, 1, 0] }}
+            transition={{ duration: sec(dur), delay: sec(at), times: [0, 0.3, 0.85, 1] }}
+            style={{ position: 'absolute', left: rect.width / 2 - size / 2, top: rect.height * 0.14, width: size, height: size }}
           >
-            <DjinnGlyph color={amber} />
+            <StatusMark id="djinns_mark" color={amber} outline={poster.ink} size={size} />
           </motion.div>
         );
       })}
       <motion.div
-        initial={{ scale: 0.2, opacity: 0 }}
-        animate={{ scale: [0.2, 0.9, 1.1], opacity: [0, 0.5, 0.95] }}
+        initial={{ scale: 0.3, opacity: 0 }}
+        animate={{ scale: [0.3, 0.8, 1.05], opacity: [0, 0.35, 0.75] }}
         transition={{ duration: sec(dur), delay: sec(at), ease: 'easeIn' }}
         style={{
-          position: 'absolute', left: '50%', top: '50%', width: glow, height: glow, marginLeft: -glow / 2, marginTop: -glow / 2,
-          borderRadius: '50%', background: `radial-gradient(circle, ${amber}, ${amber}44 55%, transparent 75%)`,
+          position: 'absolute', left: '50%', top: '44%', width: glow, height: glow, marginLeft: -glow / 2, marginTop: -glow / 2,
+          borderRadius: '50%', background: `radial-gradient(circle, ${amber}, ${amber}55 40%, transparent 70%)`,
         }}
       />
     </Fixed>
