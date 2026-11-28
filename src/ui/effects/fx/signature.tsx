@@ -8,14 +8,15 @@
  *                   frost grenade, Vortex Web's vacuum grenade, a flask of
  *                   Alchemical Fire), or a black hole opened over the enemy
  *                   line that drags their cards toward it (Singularity)
- *   BombBlast       the bomb going off on the card it lands on — a fireball,
- *                   a burst of frost, a vacuum that pops into a web
+ *   BombBlast       the bomb going off on the card it lands on — a crown of
+ *                   blood, a snowflake of frost, a vacuum that pops into a
+ *                   web, a flask of fire that leaves the card burning
  *   BleedGash       wounds torn across a card, blood sprayed from them in
  *                   time with a heartbeat
  *   DjinnSigil      Djinn's Mark gathering: a ring of runes under the card,
  *                   another hanging over it, a flame per stack circling in
  *   DjinnBlast      …and going off in a column of amber fire
- *   SpiritBurnBlast Spirit Burn's explosion
+ *   SpiritBurnBlast Spirit Burn: its eye opens in pink fire, and the card burns
  *
  * As everywhere in the FX layer, the card carries the print (washes, wounds,
  * rime) and the stage throws everything that leaves it.
@@ -35,7 +36,7 @@ import { Fixed, Numeral, Wash, numeralSize, sec } from './primitives';
 import { LOB_FLIGHT, type Signature, VORTEX_PULL } from './signatures';
 import { useStage } from './stage/FxStage';
 import {
-  bloodSpray, bolt, djinnWisps, embers, fireball, flames, frostBurst, lob, orb, pillar, ring, sigil, singularity, vortexPop,
+  bloodSpray, bolt, djinnWisps, embers, essenceBurst, essenceDraw, fireball, firePool, flaskBurst, frostBurst, lob, pillar, ring, sigil, singularity, vortexPop,
 } from './stage/emitters';
 
 type Bomb = Extract<Signature, { kind: 'bomb' }>;
@@ -81,7 +82,8 @@ export function SignatureCast({ sig, cast, at, timeline, rects }: {
     <>
       {landings.map((l, i) => (
         <Lob key={l.iid} sig={sig} from={casterRect ? center(casterRect) : offscreen(l.rect, cast.by)} rect={l.rect}
-          land={l.at - (sig.flavor === 'vortex' ? VORTEX_PULL : 0)} seed={cast.seq + i * 31} />
+          land={l.at - (sig.flavor === 'vortex' ? VORTEX_PULL : 0) - (sig.arm ?? 0)} seed={cast.seq + i * 31}
+          lead={sig.head === 'glob' && casterRect ? FX_TIMING.castCharge : 0} />
       ))}
       {casterRect && sig.flavor === 'essence' && <EssenceWindUp rect={casterRect} at={at} sig={sig} seed={cast.seq} cost={cost} />}
     </>
@@ -94,33 +96,42 @@ function offscreen(rect: Rect, by: string): Pt {
   return { x: c.x, y: by === '0' ? window.innerHeight + 60 : -60 };
 }
 
-/** One bomb in the air, landing on `rect` at `land`. */
-function Lob({ sig, from, rect, land, seed }: { sig: Bomb; from: Pt; rect: Rect; land: number; seed: number }) {
-  useStage((s) => s.at(land - LOB_FLIGHT, (stage) => stage.add(lob({
+/** One bomb in the air, landing on `rect` at `land`; a glob of essence first
+ *  gathers `lead` ms in its thrower's hand, and an armed bomb lies where it
+ *  lands for its arm time. */
+function Lob({ sig, from, rect, land, seed, lead = 0 }: { sig: Bomb; from: Pt; rect: Rect; land: number; seed: number; lead?: number }) {
+  useStage((s) => s.at(land - LOB_FLIGHT - lead, (stage) => stage.add(lob({
     from, to: center(rect), color: sig.color, alt: sig.shell ?? sig.hot, dur: LOB_FLIGHT,
-    size: sig.head === 'plasma' ? 11 : sig.head === 'crystal' ? 10 : 9, head: sig.head,
-    spin: 9 + seeded(seed)() * 8, embers: sig.head === 'plasma' ? 70 : 40,
+    size: sig.head === 'glob' || sig.head === 'flask' ? 13 : sig.head === 'plasma' ? 11 : sig.head === 'grenade' ? 14 : sig.head === 'crystal' ? 10 : 9,
+    head: sig.head, spin: 9 + seeded(seed)() * 8,
+    // A glob sheds beads of blood that splash where they land; the rest, motes.
+    embers: sig.head === 'plasma' ? 70 : sig.head === 'glob' ? 16 : 40,
+    shed: sig.head === 'glob' ? 'drop' : undefined,
+    lead, rest: sig.arm,
   }))));
   return null;
 }
 
 /** Lady Geist bleeds for her bomb: her blood is drawn up out of her card and
- *  balled into essence over it, before she throws. */
+ *  balled into a glob over it (the lob's own head, swelling), before she
+ *  throws. */
 function EssenceWindUp({ rect, at, sig, seed, cost }: { rect: Rect; at: number; sig: Bomb; seed: number; cost: number }) {
   const charge = FX_TIMING.castCharge;
   useStage((s) => s.at(at, (stage) => {
-    const c = center(rect);
-    stage.add(embers({
-      at: c, seed, count: 12, color: poster.red, alt: sig.hot, radius: [rect.width * 0.1, rect.width * 0.45],
-      speed: [5, 30], lift: [120, 200], swirl: 4, pull: 2.6, life: [0.3, 0.45], density: stage.density,
-    }));
-    stage.add(orb({ at: c, r: 10, z: 46, color: sig.color, seed: seed + 3, hoops: 2, spin: 12, life: charge + 40 }));
+    stage.add(essenceDraw({ at: center(rect), r: rect.width * 0.5, z: 40, color: sig.color, seed, dur: charge, density: stage.density }));
   }));
-  return cost > 0 ? (
-    <Fixed rect={rect} z={89}>
-      <Numeral text={`−${cost}`} ink={poster.red} at={at + 60} dur={700} size={numeralSize(rect) * 0.7} top="62%" />
-    </Fixed>
-  ) : null;
+  return (
+    <>
+      <Fixed rect={rect} clip z={88}>
+        <Wash color={poster.red} peak={0.4} at={at} dur={charge + 160} radial holdFrac={0.4} />
+      </Fixed>
+      {cost > 0 && (
+        <Fixed rect={rect} z={89}>
+          <Numeral text={`−${cost}`} ink={poster.red} at={at + 60} dur={700} size={numeralSize(rect) * 0.7} top="62%" />
+        </Fixed>
+      )}
+    </>
+  );
 }
 
 /** Singularity: a bolt off the caster to a point over the enemy line, where
@@ -169,6 +180,10 @@ function SingularityCast({ sig, cast, at, landings, casterRect }: {
 // Bombs going off.
 // ---------------------------------------------------------------------------
 
+/** Lady Geist's essence: the smoke its blood goes up in, and her own pale. */
+const ESSENCE_DARK = 'rgba(34, 4, 12, 0.66)';
+const ESSENCE_PALE = '#d9f6e6';
+
 export function BombBlast({ sig, rect, at, hold, seed, crowd = 1, z = 80 }: {
   sig: Bomb; rect: Rect; at: number; hold: number; seed: number;
   /** How many of these go off together (a flask at every enemy): they share
@@ -178,25 +193,37 @@ export function BombBlast({ sig, rect, at, hold, seed, crowd = 1, z = 80 }: {
   const c = center(rect);
   const r = rect.width / 2;
   const share = 1 / Math.sqrt(Math.max(1, crowd));
+  const arm = sig.arm ?? 0;
   useStage((s) => {
     switch (sig.flavor) {
       case 'frost':
-        s.at(at, (stage) => stage.add(frostBurst({ at: c, r, seed, color: sig.color, density: stage.density * share })));
+        s.at(at, (stage) => {
+          stage.add(frostBurst({ at: c, r, seed, color: sig.color, density: stage.density * share }));
+          stage.shake(0.3);
+        });
         break;
       case 'vortex':
         s.at(at - VORTEX_PULL, (stage) => stage.add(vortexPop({ at: c, r, color: sig.color, seed, pull: VORTEX_PULL, density: stage.density * share })));
         break;
       case 'fire':
         s.at(at, (stage) => {
-          stage.add(fireball({ at: c, r, color: sig.color, hot: sig.hot, seed, density: stage.density * share }));
-          // The card goes on burning a moment.
-          stage.add(flames({ at: c, seed: seed + 9, count: 7, color: sig.color, hot: sig.hot, ring: r * 0.4, speed: [5, 30], lift: [40, 110], size: [r * 0.1, r * 0.15], buoy: 260, delay: 160, stagger: 520, density: stage.density * share }));
+          // The flask shatters and the fire goes up — and the card goes on
+          // burning, in a low pool of it, while its stickers land.
+          stage.add(flaskBurst({ at: c, r, color: sig.color, hot: sig.hot, glass: sig.shell ?? sig.hot, seed, density: stage.density * share }));
+          stage.add(firePool({ at: c, w: rect.width, h: rect.height, color: sig.color, hot: sig.hot, seed: seed + 9, dur: 1100, count: 10, delay: 140, density: stage.density * share }));
         });
         break;
       case 'essence':
+        // Armed, it beats twice on the card; then it bursts.
+        for (const beat of [0.36, 0.62]) {
+          s.at(at - arm * (1 - beat), (stage) => {
+            stage.add(ring({ at: c, r0: r * 0.12, r1: r * 0.75, color: sig.hot, width: 3, life: 300, z: 3 }));
+            stage.shake(0.08);
+          });
+        }
         s.at(at, (stage) => {
-          stage.add(fireball({ at: c, r, color: sig.color, hot: sig.hot, seed, debris: [poster.frame, sig.color, poster.paperBand], density: stage.density * share }));
-          stage.add(embers({ at: c, seed: seed + 9, count: 12, color: sig.color, radius: [r * 0.2, r * 0.8], lift: [160, 360], swirl: 2.4, density: stage.density }));
+          stage.add(essenceBurst({ at: c, r, seed, color: sig.color, dark: ESSENCE_DARK, pale: ESSENCE_PALE, density: stage.density * share }));
+          stage.shake(0.4);
         });
         break;
     }
@@ -205,10 +232,17 @@ export function BombBlast({ sig, rect, at, hold, seed, crowd = 1, z = 80 }: {
   const w = rect.width;
   return (
     <Fixed rect={rect} clip z={z}>
+      {sig.flavor === 'essence' && arm > 0 && (
+        // The bomb's heartbeat on the card while it lies armed.
+        <>
+          <Wash color={poster.red} peak={0.28} at={at - arm * 0.72} dur={150} radial />
+          <Wash color={poster.red} peak={0.36} at={at - arm * 0.44} dur={150} radial />
+        </>
+      )}
       <Wash color={sig.color} peak={0.45} at={at} dur={hold * 0.8} radial holdFrac={0.35} />
       <Wash color={FX_INK.cream} peak={0.5} at={at} dur={200} radial />
-      {sig.flavor === 'fire' && <Wash color="#2a140a" peak={0.34} at={at + 120} dur={hold * 0.85} radial holdFrac={0.5} />}
-      {sig.flavor === 'essence' && <Wash color="#1c0f2a" peak={0.3} at={at + 120} dur={hold * 0.8} radial holdFrac={0.5} />}
+      {sig.flavor === 'fire' && <Wash color="#22102c" peak={0.34} at={at + 120} dur={hold * 0.85} radial holdFrac={0.5} />}
+      {sig.flavor === 'essence' && <Wash color="#1c0308" peak={0.36} at={at + 120} dur={hold * 0.8} radial holdFrac={0.5} />}
       {sig.flavor === 'frost' && (
         // Rime: the card frosts over from its edges in, and thaws.
         <motion.div
@@ -241,18 +275,61 @@ export function BombBlast({ sig, rect, at, hold, seed, crowd = 1, z = 80 }: {
   );
 }
 
-/** Spirit Burn: a heavy spirit hit sets off a second, smaller fireball of
- *  spirit fire on its target. */
+/** Spirit Burn's gold: the heart of its fire, and the eye's iris. */
+const BURN_GOLD = '#ffd35c';
+
+/** Spirit Burn: a heavy spirit hit sets the card alight — the item's eye
+ *  opens in hot-pink fire over it and burns away, a burst of pink fire with
+ *  a gold heart goes up, and the card goes on burning a moment. */
 export function SpiritBurnBlast({ rect, at, hold, seed, z = 80 }: { rect: Rect; at: number; hold: number; seed: number; z?: number }) {
   const ink = TAG_INFO.spirit_burn.ink;
-  useStage((s) => s.at(at, (stage) => stage.add(fireball({
-    at: center(rect), r: rect.width * 0.42, color: ink, hot: '#ffb0d8', seed, scorch: false, density: stage.density,
-  }))));
+  useStage((s) => s.at(at, (stage) => {
+    const c = center(rect);
+    stage.add(fireball({ at: c, r: rect.width * 0.42, color: ink, hot: BURN_GOLD, seed, scorch: false, density: stage.density }));
+    stage.add(firePool({ at: c, w: rect.width, h: rect.height, color: ink, hot: BURN_GOLD, seed: seed + 5, dur: 520, count: 7, delay: 120, density: stage.density }));
+  }));
   return (
-    <Fixed rect={rect} clip z={z}>
-      <Wash color={ink} peak={0.58} at={at} dur={hold * 0.75} radial holdFrac={0.35} />
-      <Wash color="#2a0f22" peak={0.3} at={at + 120} dur={hold * 0.7} radial holdFrac={0.5} />
-    </Fixed>
+    <>
+      <Fixed rect={rect} clip z={z}>
+        <Wash color={ink} peak={0.58} at={at} dur={hold * 0.75} radial holdFrac={0.35} />
+        <Wash color="#2a0a1c" peak={0.3} at={at + 120} dur={hold * 0.7} radial holdFrac={0.5} />
+      </Fixed>
+      {/* Over the card's head, where the numbers and stickers leave it seen. */}
+      <Fixed rect={rect} z={90}>
+        <BurnEye width={rect.width * 0.84} at={at - 40} />
+      </Fixed>
+    </>
+  );
+}
+
+/** The eye of Spirit Burn's icon: an almond of white with a dark iris and a
+ *  gold heart, flames licking up off its lid. It opens over the card, stares
+ *  an instant, and burns away. */
+function BurnEye({ width, at }: { width: number; at: number }) {
+  const calm = useFxCalm();
+  const ink = TAG_INFO.spirit_burn.ink;
+  const lick = (x: number, h: number, lean: number) =>
+    `M ${x - 7} 22 C ${x - 7} ${22 - h * 0.45} ${x + lean - 2} ${22 - h * 0.7} ${x + lean} ${22 - h} C ${x + lean + 1} ${22 - h * 0.6} ${x + 7} ${22 - h * 0.4} ${x + 7} 22 Z`;
+  const flames = [[22, 16, -5], [36, 26, -3], [50, 32, 1], [64, 25, 4], [78, 15, 6]] as const;
+  return (
+    <motion.svg
+      viewBox="0 -14 100 76" width={width} height={width * 0.76}
+      initial={{ opacity: 0 }}
+      animate={calm ? { opacity: [0, 1, 1, 0] } : { opacity: [0, 1, 1, 0], scaleY: [0.08, 1.06, 1, 0.92], scale: [0.7, 1.1, 1, 1.12] }}
+      transition={{ duration: sec(460), delay: sec(at), times: [0, 0.22, 0.62, 1], ease: 'easeOut' }}
+      style={{
+        position: 'absolute', left: '50%', top: '2%', marginLeft: -width / 2, marginTop: -width * 0.38, overflow: 'visible',
+      }}
+    >
+      {/* A halo of its pink round it (a filter would cost a phone every frame). */}
+      <ellipse cx={50} cy={32} rx={58} ry={40} fill={ink} opacity={0.22} />
+      {flames.map(([x, h, lean], i) => <path key={i} d={lick(x, h, lean)} fill={ink} />)}
+      {flames.map(([x, h, lean], i) => <path key={`in${i}`} d={lick(x, h * 0.55, lean * 0.6)} fill="#ffa6d2" transform={`translate(${x * 0.3} 6.6) scale(0.7)`} />)}
+      <path d="M 4 34 Q 50 -4 96 34 Q 50 72 4 34 Z" fill="#fff3f7" stroke="#3a0a26" strokeWidth={3.5} strokeLinejoin="round" />
+      <circle cx={50} cy={34} r={16} fill="#2b0a1f" />
+      <circle cx={53} cy={36} r={8} fill={BURN_GOLD} />
+      <circle cx={45} cy={28} r={3.2} fill="#ffffff" opacity={0.85} />
+    </motion.svg>
   );
 }
 

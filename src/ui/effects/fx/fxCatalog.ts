@@ -86,7 +86,7 @@ export const TAG_INFO: Record<FxTag, TagInfo> = {
   ricochet:      { label: 'Ricochet',      ink: poster.gold, lead: 260 },
   tesla:         { label: 'Tesla',         ink: '#9bb0ff', lead: 220 },
   burst:         { label: 'Mystic Burst',  ink: palette.spirit, lead: 0 },
-  spirit_burn:   { label: 'Spirit Burn',   ink: '#e05cff', lead: 280 },
+  spirit_burn:   { label: 'Spirit Burn',   ink: '#f0479e', lead: 280 },
   channel:       { label: 'Channel',       ink: palette.spirit, lead: 420 },
   regen:         { label: 'Regen',         ink: poster.green, lead: 0 },
   combo:         { label: 'Combo',         ink: '#e0a96d', lead: 0 },

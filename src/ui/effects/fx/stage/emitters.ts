@@ -258,6 +258,8 @@ export function lightning(o: {
 export function bolt(o: {
   from: Pt; to: Pt; color: string; alt?: string; dur: number; size?: number; arc?: number; bulge?: number;
   embers?: number; ease?: number; delay?: number; head?: Bolt['head']; spin?: number; z0?: number; z1?: number;
+  /** ms it gathers at `from` before it flies, and sits on `to` after. */
+  lead?: number; rest?: number; shed?: Bolt['shed'];
 }): Ent[] {
   const d = dist(o.from, o.to) || 1;
   const bulge = o.bulge ?? 0.18;
@@ -272,8 +274,9 @@ export function bolt(o: {
     size: o.size ?? 9, color: o.color, alt: o.alt ?? FX_INK.cream,
     dur: o.dur * MS, ease: o.ease ?? 1.7, embers: o.embers ?? 90, acc: 0,
     x: o.from.x, y: o.from.y, z: z0, tail: [],
-    age: 0, life: o.dur * MS + 0.12, delay: (o.delay ?? 0) * MS,
+    age: 0, life: (o.dur + (o.lead ?? 0) + (o.rest ?? 0)) * MS + 0.12, delay: (o.delay ?? 0) * MS,
     head: o.head, spin: o.spin,
+    ...(o.lead ? { lead: o.lead * MS } : {}), ...(o.rest ? { rest: o.rest * MS } : {}), ...(o.shed ? { shed: o.shed } : {}),
   }];
 }
 
@@ -284,6 +287,8 @@ export function bolt(o: {
 export function lob(o: {
   from: Pt; to: Pt; color: string; alt?: string; dur: number; size?: number; arc?: number; bulge?: number;
   head?: Bolt['head']; spin?: number; embers?: number; delay?: number;
+  /** ms it gathers before it is thrown, and lies armed where it lands. */
+  lead?: number; rest?: number; shed?: Bolt['shed'];
 }): Ent[] {
   const d = dist(o.from, o.to) || 1;
   // Height climbs the screen, so a lob straight up it would read as a line:
@@ -292,6 +297,7 @@ export function lob(o: {
     from: o.from, to: o.to, color: o.color, alt: o.alt, dur: o.dur, size: o.size ?? 10,
     arc: o.arc ?? clamp(d * 0.35, 100, 180), bulge: o.bulge ?? 0.22, ease: 1.08, embers: o.embers ?? 50,
     head: o.head, spin: o.spin ?? 14, z0: 40, z1: 8, delay: o.delay,
+    lead: o.lead, rest: o.rest, shed: o.shed,
   });
 }
 
@@ -602,27 +608,27 @@ export function web(o: { at: Pt; r: number; color: string; alt?: string; strands
 
 /** A bomb going off: a white-hot flash, a ball of fire that swells and
  *  climbs on a stem of flame, tongues of it thrown out low along the table,
- *  the blast's bubble and its shockwaves, sparks, torn print and dust, and a
- *  scorch burnt into the paper. `r` is about half the card it lands on. */
+ *  its shockwave, sparks and embers, torn print and smoke, and a scorch burnt
+ *  into the paper. The fire is the blast: there is no bubble of light over it
+ *  to wash it out. `r` is about half the card it lands on. */
 export function fireball(o: { at: Pt; r: number; color: string; hot: string; seed: number; debris?: string[]; scorch?: boolean; delay?: number; density?: number }): Ent[] {
   const { at, r, color, hot, seed, density } = o;
   const delay = o.delay ?? 0;
   const out: Ent[] = [
-    ...flash({ at, r: r * 0.5, color, alt: hot, spikes: 10, seed, z: 30, life: 240, delay }),
-    ...dome({ at, r0: r * 0.3, r1: r * 1.25, color, alt: hot, life: 300, delay }),
+    ...flash({ at, r: r * 0.42, color, alt: hot, spikes: 10, seed, z: 30, life: 170, delay }),
     // The fireball: one great ball that swells and climbs, a dense heart of
     // licks round it…
-    ...flames({ at, seed: seed + 8, count: 1, color, hot, speed: [0, 0], lift: [150, 150], size: [r * 0.4, r * 0.4], buoy: 230, life: [0.8, 0.8], z: 26, delay, density: 1 }),
-    ...flames({ at, seed: seed + 1, count: 8, color, hot, speed: [40, 180], lift: [90, 280], size: [r * 0.21, r * 0.31], buoy: 320, life: [0.5, 0.9], z: 22, delay, stagger: 40, density }),
-    // …tongues of it thrown out low along the table…
-    ...flames({ at, seed: seed + 2, count: 9, color, hot, speed: [240, 440], lift: [10, 110], size: [r * 0.11, r * 0.17], buoy: 150, life: [0.38, 0.66], ring: r * 0.15, delay, density }),
+    ...flames({ at, seed: seed + 8, count: 1, color, hot, speed: [0, 0], lift: [150, 150], size: [r * 0.36, r * 0.36], buoy: 230, life: [0.8, 0.8], z: 24, delay, density: 1 }),
+    ...flames({ at, seed: seed + 1, count: 7, color, hot, speed: [40, 180], lift: [90, 280], size: [r * 0.2, r * 0.3], buoy: 320, life: [0.5, 0.9], z: 22, delay, stagger: 40, density }),
+    // …tongues of it thrown out low along the table, streaming behind…
+    ...flames({ at, seed: seed + 2, count: 8, color, hot, speed: [240, 440], lift: [10, 110], size: [r * 0.11, r * 0.17], buoy: 150, life: [0.38, 0.66], ring: r * 0.15, delay, density }),
     // …and the stem it climbs on.
-    ...flames({ at, seed: seed + 3, count: 4, color, hot, speed: [0, 35], lift: [380, 600], size: [r * 0.13, r * 0.2], buoy: 220, life: [0.6, 0.95], delay: delay + 50, stagger: 140, density }),
-    ...ring({ at, r0: r * 0.3, r1: r * 2.5, color, width: 6, life: 540, delay }),
-    ...ring({ at, r0: r * 0.2, r1: r * 1.8, color: FX_INK.cream, width: 2.5, life: 460, delay: delay + 40 }),
-    ...sparks({ at, seed: seed + 4, count: 16, color: hot, alt: FX_INK.cream, speed: [220, 580], lift: [220, 640], delay, density }),
-    ...chads({ at, seed: seed + 5, count: 8, colors: o.debris ?? [poster.frame, poster.paperBand, FX_INK.bullet], speed: [120, 360], lift: [340, 660], delay, density }),
-    ...puffs({ at, seed: seed + 6, count: 9, ring: r * 0.5, speed: [150, 280], size: [14, 26], color: FX_INK.smoke, delay: delay + 30, density }),
+    ...flames({ at, seed: seed + 3, count: 3, color, hot, speed: [0, 35], lift: [380, 600], size: [r * 0.13, r * 0.2], buoy: 220, life: [0.6, 0.95], delay: delay + 50, stagger: 140, density }),
+    ...ring({ at, r0: r * 0.3, r1: r * 2.4, color, width: 5, life: 500, delay }),
+    ...sparks({ at, seed: seed + 4, count: 12, color: hot, alt: FX_INK.cream, speed: [220, 580], lift: [220, 640], delay, density }),
+    ...embers({ at, seed: seed + 9, count: 10, color: hot, radius: [0, r * 0.6], speed: [20, 120], lift: [200, 420], gravity: -60, life: [0.7, 1.2], delay: delay + 60, density }),
+    ...chads({ at, seed: seed + 5, count: 6, colors: o.debris ?? [poster.frame, poster.paperBand, FX_INK.bullet], speed: [120, 360], lift: [340, 660], delay, density }),
+    ...puffs({ at, seed: seed + 6, count: 7, ring: r * 0.5, speed: [150, 280], size: [14, 26], color: FX_INK.smoke, delay: delay + 30, density }),
   ];
   if (o.scorch !== false) {
     out.push({ t: 'decal', x: at.x, y: at.y, r: r * 0.8, color: 'rgba(30, 18, 12, 0.6)', seed: seeded(seed + 7)(), age: 0, life: 1.7, delay: (delay + 40) * MS, style: 'scorch' });
@@ -630,24 +636,144 @@ export function fireball(o: { at: Pt; r: number; color: string; hot: string; see
   return out;
 }
 
-/** A frost grenade going off: a blue-white flash, a bubble of cold, ice
- *  thrown high and glittering as it falls, a cloud of freezing mist rolling
- *  out, and frost spreading over the paper. */
+/** Ground left burning: flames licking up off the card (an ellipse `w` by
+ *  `h`) one after another for `dur` ms, low and short, over a scorch. */
+export function firePool(o: { at: Pt; w: number; h: number; color: string; hot: string; seed: number; dur: number; count: number; delay?: number; density?: number }): Ent[] {
+  const rng = seeded(o.seed);
+  const delay = o.delay ?? 0;
+  const out: Ent[] = [];
+  for (let i = 0; i < count(o.count, o.density); i++) {
+    const a = rng() * TAU;
+    const d = Math.sqrt(rng());
+    out.push(particle({
+      kind: 'flame', x: o.at.x + Math.cos(a) * d * o.w * 0.42, y: o.at.y + Math.sin(a) * d * o.h * 0.4, z: 3,
+      vx: (rng() - 0.5) * 24, vy: (rng() - 0.5) * 24, vz: 30 + rng() * 50,
+      gravity: -170, drag: 3,
+      size: o.w * (0.05 + rng() * 0.04), color: o.color, alt: o.hot,
+      life: 0.42 + rng() * 0.3, delay: (delay + (i / Math.max(1, count(o.count, o.density))) * o.dur + rng() * 60) * MS, shape: rng(),
+    }));
+  }
+  out.push({ t: 'decal', x: o.at.x, y: o.at.y, r: o.w * 0.42, color: 'rgba(36, 14, 34, 0.45)', seed: rng(), age: 0, life: (o.dur + 700) * MS, delay: delay * MS, style: 'scorch' });
+  return out;
+}
+
+/** A flask of Alchemical Fire shattering: its glass thrown off, and the fire
+ *  it held going up. */
+export function flaskBurst(o: { at: Pt; r: number; color: string; hot: string; glass: string; seed: number; density?: number }): Ent[] {
+  const { at, r, seed, density } = o;
+  return [
+    ...fireball({ at, r: r * 0.8, color: o.color, hot: o.hot, seed, debris: [o.glass, poster.frame, o.glass], density }),
+    ...shards({ at, seed: seed + 11, count: 10, color: o.glass, alt: '#ffffff', speed: [120, 340], lift: [200, 480], size: [4, 8], density }),
+  ];
+}
+
+/** Lady Geist drawing her own blood up out of her card: beads of it rise off
+ *  the print and wind in to a point `z` over it, over `dur` ms. */
+export function essenceDraw(o: { at: Pt; r: number; z: number; color: string; seed: number; dur: number; density?: number }): Ent[] {
+  const rng = seeded(o.seed);
+  const T = o.dur * MS;
+  return Array.from({ length: count(10, o.density) }, () => {
+    const a = rng() * TAU;
+    const rr = o.r * (0.25 + rng() * 0.55);
+    const life = T * (0.55 + rng() * 0.45);
+    return particle({
+      kind: 'drop', x: o.at.x + Math.cos(a) * rr, y: o.at.y + Math.sin(a) * rr, z: 2,
+      vz: (o.z - 2) / life, gravity: 0,
+      size: 1.8 + rng() * 1.4, color: o.color, alt: FX_INK.cream,
+      life, delay: T - life, shape: rng(),
+      orbit: { x: o.at.x, y: o.at.y, w: 3, pull: 2.3 / life },
+    });
+  });
+}
+
+/** Essence Bomb bursting: a splash of blood — a crown of it thrown up and out
+ *  in a ring, coming down round the card and on the cards beside it, a spray
+ *  flung further, a column of it falling back — with dark smoke rolling off
+ *  it and a few pale motes of her essence going up. `color` is the blood,
+ *  `dark` its smoke, `pale` her own. */
+export function essenceBurst(o: { at: Pt; r: number; seed: number; color: string; dark: string; pale: string; delay?: number; density?: number }): Ent[] {
+  const { at, r, seed, color, density } = o;
+  const delay = o.delay ?? 0;
+  const rng = seeded(seed);
+  const out: Ent[] = [
+    ...flash({ at, r: r * 0.4, color, alt: o.pale, spikes: 9, seed, z: 16, life: 190, delay }),
+    ...ring({ at, r0: r * 0.3, r1: r * 2.2, color, width: 5, life: 520, delay }),
+  ];
+  // The crown: beads in an even ring, all thrown alike, so they rise and
+  // spread as one coronet before they fall.
+  const n = count(18, density);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + (rng() - 0.5) * 0.25;
+    const v = 150 + rng() * 60;
+    out.push(particle({
+      kind: 'drop', x: at.x + Math.cos(a) * r * 0.12, y: at.y + Math.sin(a) * r * 0.12, z: 8,
+      vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 320 + rng() * 80,
+      gravity: 1400, size: 3 + rng() * 1.6, color, alt: FX_INK.cream, life: 1.2, delay: delay * MS, shape: rng(),
+    }));
+  }
+  out.push(
+    ...drops({ at, seed: seed + 1, count: 12, color, spread: TAU, speed: [200, 380], lift: [280, 560], size: [2.2, 3.8], stagger: 40, delay, density }),
+    ...drops({ at, seed: seed + 2, count: 6, color, spread: TAU, speed: [10, 60], lift: [520, 720], size: [3.4, 5.4], stagger: 50, delay, density }),
+    ...puffs({ at, seed: seed + 4, count: 7, ring: r * 0.3, speed: [70, 190], size: [16, 28], life: [0.7, 1.15], color: o.dark, delay: delay + 40, density }),
+    ...embers({ at, seed: seed + 5, count: 6, color: o.pale, radius: [0, r * 0.5], speed: [10, 50], lift: [140, 260], gravity: -40, life: [0.8, 1.2], delay: delay + 80, density }),
+  );
+  return out;
+}
+
+/** Kelvin's frost grenade going off: a blue-white flash and a six-armed star
+ *  of cold racing out over the card; spikes of ice burst up out of it, stand
+ *  an instant and shatter; ice thrown high, glittering as it falls; a cloud
+ *  of freezing mist that rolls out and hangs; and frost growing over the
+ *  paper as a snowflake. */
 export function frostBurst(o: { at: Pt; r: number; seed: number; color?: string; delay?: number; density?: number }): Ent[] {
   const { at, r, seed, density } = o;
   const deep = o.color ?? '#7af1ff';
-  const ice = '#d6f8ff';
+  const ice = '#c8f2ff';
+  // The standing ice is a deeper blue than the splinters, so it reads
+  // through the light of the blast.
+  const spike = '#8fdcf5';
   const delay = o.delay ?? 0;
-  return [
-    ...flash({ at, r: r * 0.55, color: deep, alt: '#ffffff', spikes: 8, seed, z: 24, life: 240, delay }),
-    ...dome({ at, r0: r * 0.3, r1: r * 1.4, color: deep, alt: '#ffffff', life: 440, delay }),
-    ...ring({ at, r0: r * 0.3, r1: r * 2.3, color: deep, width: 5, life: 580, delay }),
-    ...ring({ at, r0: r * 0.2, r1: r * 1.5, color: '#ffffff', width: 2, life: 480, delay: delay + 50 }),
-    ...shards({ at, seed: seed + 1, count: 16, color: ice, alt: '#ffffff', speed: [120, 400], lift: [280, 660], size: [6, 12], delay, density }),
-    ...puffs({ at, seed: seed + 2, count: 12, ring: r * 0.3, speed: [100, 250], size: [18, 30], life: [0.7, 1.1], color: 'rgba(228, 248, 255, 0.8)', delay: delay + 20, density }),
-    ...embers({ at, seed: seed + 3, count: 14, color: deep, alt: '#ffffff', radius: [0, r * 0.9], speed: [10, 70], lift: [60, 220], gravity: -30, size: [2, 3.4], delay: delay + 40, density }),
-    { t: 'decal', x: at.x, y: at.y, r: r * 1.05, color: ice, seed: seeded(seed + 4)(), age: 0, life: 1.8, delay: (delay + 30) * MS, style: 'frost' },
+  const rng = seeded(seed + 9);
+  const turn = rng() * TAU;
+  const out: Ent[] = [
+    ...flash({ at, r: r * 0.36, color: deep, alt: '#ffffff', spikes: 6, seed, z: 20, life: 180, delay, rot: turn }),
+    ...ring({ at, r0: r * 0.3, r1: r * 2.2, color: deep, width: 4, life: 560, delay }),
   ];
+  // The star: a streak of cold down each of the snowflake's six arms.
+  for (let i = 0; i < 6; i++) {
+    const a = turn + (i / 6) * TAU;
+    out.push({
+      t: 'tracer', a: at, b: off(at, a, r * 1.45), z: 3, len: r * 0.8, width: 6, color: deep, alt: '#ffffff',
+      age: 0, life: 0.24, delay: (delay + 10) * MS,
+    });
+  }
+  // Spikes of ice bursting up out of the card, leaning out, standing an
+  // instant; then each shatters.
+  const STAND = 420;
+  for (let i = 0; i < count(7, density); i++) {
+    const a = turn + (i / 7) * TAU + (rng() - 0.5) * 0.5;
+    const d = r * (0.14 + rng() * 0.4);
+    const len = r * (0.8 + rng() * 0.5);
+    const p = off(at, a, d);
+    out.push(particle({
+      kind: 'shard', x: p.x, y: p.y, z: -len * 0.5,
+      vz: len * 0.72 * 16, gravity: 0, drag: 16,
+      // A crystal on its end (shape 0.75 turns it so; `flip` stands it up,
+      // less a lean outward along `rot`).
+      rot: a + Math.PI / 2, flip: -Math.PI / 2 + 0.25 + rng() * 0.3, shape: 0.75,
+      size: len / 2.7, color: spike, alt: '#ffffff',
+      life: (STAND + 40) * MS, delay: (delay + 40 + i * 14) * MS,
+    }));
+    out.push(...raised(shards({ at: p, seed: seed + 20 + i, count: 2, color: ice, alt: '#ffffff', speed: [90, 260], lift: [200, 420], size: [4, 7.5], delay: delay + STAND + i * 14, stagger: 10 }), len * 0.3));
+  }
+  out.push(
+    ...shards({ at, seed: seed + 1, count: 8, color: ice, alt: '#ffffff', speed: [120, 380], lift: [300, 640], size: [5, 10], delay, density }),
+    // The freezing cloud: slow, low and long, rolling out over the table.
+    ...puffs({ at, seed: seed + 2, count: 10, ring: r * 0.55, speed: [50, 150], size: [22, 36], life: [1.2, 1.8], color: 'rgba(222, 246, 255, 0.55)', delay: delay + 150, stagger: 200, density }),
+    ...embers({ at, seed: seed + 3, count: 12, color: deep, alt: '#ffffff', radius: [0, r * 0.9], speed: [10, 70], lift: [60, 200], gravity: -24, size: [2, 3.2], life: [0.8, 1.3], delay: delay + 60, density }),
+    { t: 'decal', x: at.x, y: at.y, r: r * 1.15, color: '#d6f8ff', seed: seeded(seed + 4)(), age: 0, life: 2.1, delay: (delay + 20) * MS, style: 'frost' },
+  );
+  return out;
 }
 
 /** A vacuum grenade: the air round it is sucked in — a shockwave running

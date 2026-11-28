@@ -132,7 +132,7 @@ export const GROUPS: Group[] = [
   {
     id: 'signature', short: 'Signature',
     title: 'Signature moves',
-    blurb: "The moves that bring their own look. A bomb is lobbed high over the table and goes off where it lands — a fireball of essence, a frost grenade, a vacuum grenade that pops into a web, a flask of fire at every enemy. Singularity opens a black hole over the enemy line that drags their cards toward it before it collapses. Bleed tears wounds that beat out blood; Djinn's Mark rings the card in runes and goes up in amber fire; Spirit Burn sets off a second blast.",
+    blurb: "The moves that bring their own look. A bomb is lobbed high over the table and goes off where it lands — a glob of Lady Geist's blood that lies armed a beat and bursts in a crown of it, a frost grenade that throws up ice and leaves a snowflake of frost, a vacuum grenade that pops into a web, a flask of violet fire at every enemy that leaves the cards burning. Singularity opens a black hole over the enemy line that drags their cards toward it before it collapses. Bleed tears wounds that beat out blood; Djinn's Mark rings the card in runes and goes up in amber fire; Spirit Burn opens its eye in pink fire over the card and sets it alight.",
     demos: [
       { label: 'Essence Bomb (Lady Geist → Abrams)', events: [cast('skill', '0', 'hero_lady_geist', 'y2', 'r0'), hit('r0', 6, 'spirit', { source: 'y2' })] },
       { label: 'Frost Grenade (Kelvin → Abrams, heals Kelvin)', events: [cast('skill', '0', 'hero_kelvin', 'y0', 'r0'), hit('r0', 4, 'spirit', { source: 'y0' }), heal('y0', 4)] },

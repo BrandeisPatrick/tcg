@@ -166,8 +166,16 @@ export interface Bolt extends Timed {
   /** What flies at the head: a point of light (the default), a ball of
    *  plasma, or a thing — a grenade, a chunk of ice — tumbling end over end
    *  at `spin` rad/s with only a little light about it. */
-  head?: 'glow' | 'plasma' | 'ball' | 'crystal';
+  head?: 'glow' | 'plasma' | 'ball' | 'crystal' | 'grenade' | 'flask' | 'glob';
   spin?: number;
+  /** Seconds the head waits at `a` before it flies, swelling into being (a
+   *  glob of blood balled over the thrower), and seconds it sits on `b` once
+   *  it has landed (a bomb's arm time). Both 0 unless given. */
+  lead?: number;
+  rest?: number;
+  /** What it sheds in flight: motes of light, or beads of ink that splash
+   *  where they land. */
+  shed?: 'ember' | 'drop';
 }
 
 /** A bullet: a short bright streak flying level from `a` to `b`. */
@@ -363,9 +371,17 @@ function stepParticle(p: Particle, dt: number, world: World, born: Ent[]): boole
 }
 
 function stepBolt(b: Bolt, dt: number, world: World, born: Ent[]): void {
-  const u = Math.min(1, b.age / b.dur);
+  const t = b.age - (b.lead ?? 0);
+  if (t < 0) {
+    // Still gathering in the thrower's hand.
+    b.x = b.a.x; b.y = b.a.y; b.z = b.z0;
+    return;
+  }
+  const u = Math.min(1, t / b.dur);
   if (u >= 1) {
-    // Arrived: the head is gone and the tail runs into the impact.
+    // Arrived: the head is gone (or sits where it landed, armed) and the
+    // tail runs into the impact.
+    b.x = b.b.x; b.y = b.b.y; b.z = b.z1;
     b.tail.splice(0, 6);
     return;
   }
@@ -380,6 +396,16 @@ function stepBolt(b: Bolt, dt: number, world: World, born: Ent[]): void {
     b.acc -= 1;
     const a = rand(world) * Math.PI * 2;
     const s = 20 + rand(world) * 60;
+    if (b.shed === 'drop') {
+      // A bead shaken off, falling away under the throw.
+      born.push(particle({
+        kind: 'drop', x: b.x, y: b.y, z: b.z,
+        vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: -20 - rand(world) * 60,
+        gravity: 1400, size: b.size * (0.16 + rand(world) * 0.12), color: b.color, alt: b.alt,
+        shape: rand(world), life: 1.2,
+      }));
+      continue;
+    }
     born.push(particle({
       kind: 'ember', x: b.x, y: b.y, z: b.z,
       vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: 30 + rand(world) * 90,

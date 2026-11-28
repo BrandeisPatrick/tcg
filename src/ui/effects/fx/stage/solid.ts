@@ -120,6 +120,49 @@ function ball(sides: number, rings: number): Mesh {
   return mesh(verts, faces);
 }
 
+/** A body turned on a lathe about the x axis: `profile` is its outline as
+ *  (x, radius) stations from end to end, each end a point on the axis, cut
+ *  into `sides` flats round. `tone` names each band's flats: band j lies
+ *  between stations j and j + 1. */
+function lathe(profile: [number, number][], sides: number, tone: (band: number, side: number) => Tone): Mesh {
+  const verts: Vec3[] = [];
+  const ringAt: number[] = [];
+  for (const [x, r] of profile) {
+    ringAt.push(verts.length);
+    if (r === 0) { verts.push([x, 0, 0]); continue; }
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      verts.push([x, Math.cos(a) * r, Math.sin(a) * r]);
+    }
+  }
+  const at = (j: number, i: number) => (profile[j][1] === 0 ? ringAt[j] : ringAt[j] + (i % sides));
+  const faces: { idx: number[]; tone: Tone }[] = [];
+  for (let j = 0; j < profile.length - 1; j++) {
+    for (let i = 0; i < sides; i++) {
+      const quad = [at(j, i), at(j + 1, i), at(j + 1, i + 1), at(j, i + 1)];
+      // A band that closes on the axis is a fan of triangles.
+      faces.push({ idx: quad.filter((v, k) => quad.indexOf(v) === k), tone: tone(j, i) });
+    }
+  }
+  return mesh(verts, faces);
+}
+
+/** Kelvin's frost grenade: a pineapple — a stout egg of a shell cut into a
+ *  grid of segments (alternate ones sunk, the grooves between them dark) —
+ *  with its fuse head standing off one end. */
+function grenade(): Mesh {
+  const profile: [number, number][] = [[-1.05, 0], [-0.92, 0.46], [-0.6, 0.84], [-0.2, 0.98], [0.2, 0.98], [0.6, 0.84], [0.92, 0.46], [1.02, 0.3], [1.34, 0.3], [1.4, 0]];
+  return lathe(profile, 8, (j, i) => (j >= 7 ? 'dark' : j >= 1 && j <= 5 && (i + j) % 2 ? 'edge' : 'face'));
+}
+
+/** A flask of Alchemical Fire: a wide-shouldered bottle of pink glass with
+ *  eight flats, a long neck and a cork, the dragon stamped dark on one flat
+ *  of its belly. */
+function flask(): Mesh {
+  const profile: [number, number][] = [[-1, 0], [-1, 0.72], [-0.7, 0.98], [0, 0.95], [0.3, 0.34], [1.02, 0.27], [1.26, 0.27], [1.3, 0]];
+  return lathe(profile, 8, (j, i) => (j >= 5 || (j === 2 && i === 0) ? 'dark' : 'face'));
+}
+
 // The silhouettes, in unit coordinates (a piece of `size` s spans about 2 s).
 const SCRAP_OUTLINES = [
   [-1, -0.7, 0.8, -0.9, 1, 0.6, -0.7, 0.8],
@@ -144,6 +187,8 @@ export const SOLIDS = {
   star: [extrude(STAR_OUTLINE, 0.5, 0.3)],
   ball: [ball(8, 5)],
   crystal: [crystal(1.25, 0.62)],
+  grenade: [grenade()],
+  flask: [flask()],
 } as const;
 
 export type SolidKind = keyof typeof SOLIDS;

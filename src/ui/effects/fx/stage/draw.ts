@@ -75,14 +75,23 @@ function tint(color: string, f: number): string {
   return out;
 }
 
+/** `a` taken `t` of the way to `b`. */
+function mix(a: string, b: string, t: number): string {
+  const [r0, g0, b0, a0] = rgb(a);
+  const [r1, g1, b1, a1] = rgb(b);
+  const m = (x: number, y: number) => Math.round(x + (y - x) * t);
+  return `rgba(${m(r0, r1)}, ${m(g0, g1)}, ${m(b0, b1)}, ${a0 + (a1 - a0) * t})`;
+}
+
 const SPRITE = 64;
 const sprites = new Map<string, HTMLCanvasElement>();
 
-function sprite(key: string, size: number, build: (g: Ctx, s: number) => void): HTMLCanvasElement {
+function sprite(key: string, size: number, build: (g: Ctx, s: number) => void, height = size): HTMLCanvasElement {
   let s = sprites.get(key);
   if (!s) {
     s = document.createElement('canvas');
-    s.width = s.height = size;
+    s.width = size;
+    s.height = height;
     build(s.getContext('2d')!, size);
     sprites.set(key, s);
   }
@@ -295,38 +304,76 @@ function billow(color: string): HTMLCanvasElement {
   });
 }
 
-/** A lick of fire, as a body of colour rather than light: a lobe of `color`,
- *  lighter at its heart and darker toward its edge, broken up inside by
- *  brighter tongues and darker pockets so that it reads as flame and not as
- *  a ball. Fire on the cream sheet has to be painted on it — light added to
- *  cream only burns out to white. */
-function flameBody(color: string): HTMLCanvasElement {
-  return sprite(`flame|${color}`, 96, (g, s) => {
-    const h = s / 2;
-    const grad = g.createRadialGradient(h, h * 1.1, 0, h, h, h);
-    grad.addColorStop(0, withAlpha(tint(color, 0.35), 0.95));
-    grad.addColorStop(0.42, withAlpha(color, 0.85));
-    grad.addColorStop(0.72, withAlpha(tint(color, -0.3), 0.36));
-    grad.addColorStop(1, withAlpha(color, 0));
-    g.fillStyle = grad;
-    g.fillRect(0, 0, s, s);
-    const rng = seeded(4111);
+/** Fire is painted on the sheet rather than added to it — light added to
+ *  cream only burns out to white — and drawn the way the item art draws it: a
+ *  tongue of flat colour with ragged licks thrown off its sides and a fleck
+ *  torn from its tip, a lighter tongue inside it and a hot heart low in that.
+ *  Each flame flickers between `FLAME_LOOKS` of these. */
+const FLAME_W = 64;
+const FLAME_H = 96;
+/** How far down its sprite a flame's round foot sits. */
+const FLAME_FOOT = 0.8;
+const FLAME_LOOKS = 4;
+/** The main tongue's half-width at its foot, in sprite px. */
+const FLAME_GIRTH = 15;
+
+/** A tongue: a teardrop from a round foot at (x, y), `w` to the half, up to a
+ *  tip `h` above it that leans `lean` to one side. */
+function tongue(g: Ctx, x: number, y: number, w: number, h: number, lean: number): void {
+  g.moveTo(x - w, y);
+  g.bezierCurveTo(x - w, y - h * 0.42, x + lean - w * 0.25, y - h * 0.68, x + lean, y - h);
+  g.bezierCurveTo(x + lean + w * 0.08, y - h * 0.6, x + w * 1.05, y - h * 0.4, x + w, y);
+  g.arc(x, y, w, 0, Math.PI);
+}
+
+/** One look of a flame, `k` of its full size about its foot. */
+function flameShape(g: Ctx, look: number, k: number): void {
+  const rng = seeded(7001 + look * 97);
+  const bx = FLAME_W / 2;
+  const by = FLAME_H * FLAME_FOOT;
+  g.beginPath();
+  tongue(g, bx, by, FLAME_GIRTH * k, 64 * k * (0.86 + rng() * 0.22), (rng() - 0.5) * 16 * k);
+  // Licks off its sides, leaning out as they climb.
+  const licks = 2 + Math.floor(rng() * 2);
+  for (let i = 0; i < licks; i++) {
+    const side = i % 2 ? 1 : -1;
+    tongue(g, bx + side * (7 + rng() * 6) * k, by - (3 + rng() * 9) * k, (6 + rng() * 4) * k, (26 + rng() * 22) * k, side * (5 + rng() * 9) * k);
+  }
+  // A fleck torn off the tip.
+  if (rng() > 0.3) tongue(g, bx + (rng() - 0.5) * 12 * k, by - (54 + rng() * 10) * k, 3 * k, 13 * k, (rng() - 0.5) * 6 * k);
+  g.fill();
+}
+
+/** A flame's body: its colour, a lighter tongue (`inner`) inside it, the
+ *  tips cooled dark. */
+function flameBody(color: string, inner: string, look: number): HTMLCanvasElement {
+  return sprite(`flame|${color}|${inner}|${look}`, FLAME_W, (g) => {
+    g.fillStyle = color;
+    flameShape(g, look, 1);
+    g.fillStyle = inner;
+    flameShape(g, (look + 1) % FLAME_LOOKS, 0.64);
     g.globalCompositeOperation = 'source-atop';
-    for (let i = 0; i < 18; i++) {
-      const ang = rng() * TAU;
-      const d = h * rng() * 0.7;
-      const r = h * (0.12 + rng() * 0.24);
-      const x = h + Math.cos(ang) * d;
-      const y = h + Math.sin(ang) * d * 1.1;
-      const dark = i % 3 === 0;
-      const c = dark ? tint(color, -0.5) : tint(color, 0.55);
-      const knot = g.createRadialGradient(x, y, 0, x, y, r);
-      knot.addColorStop(0, withAlpha(c, dark ? 0.6 : 0.55));
-      knot.addColorStop(1, withAlpha(c, 0));
-      g.fillStyle = knot;
-      g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-  });
+    const by = FLAME_H * FLAME_FOOT;
+    const cool = g.createLinearGradient(0, by - 66, 0, by - 22);
+    cool.addColorStop(0, withAlpha(tint(color, -0.5), 0.75));
+    cool.addColorStop(1, withAlpha(tint(color, -0.5), 0));
+    g.fillStyle = cool;
+    g.fillRect(0, 0, FLAME_W, FLAME_H);
+  }, FLAME_H);
+}
+
+/** The part of a flame sprite its heart can reach: what `flameHeart` paints. */
+const HEART = { x: 16, y: 34, w: 32, h: 52 } as const;
+
+/** A flame's hot heart, low in it: the hot colour and a whiter core. */
+function flameHeart(hot: string, look: number): HTMLCanvasElement {
+  return sprite(`heart|${hot}|${look}`, HEART.w, (g) => {
+    g.translate(-HEART.x, -HEART.y);
+    g.fillStyle = hot;
+    flameShape(g, (look + 2) % FLAME_LOOKS, 0.4);
+    g.fillStyle = tint(hot, 0.55);
+    flameShape(g, (look + 3) % FLAME_LOOKS, 0.2);
+  }, HEART.h);
 }
 
 /** How much narrower a column of light is at its foot than at its top. */
@@ -397,9 +444,10 @@ function shadowParticle(ctx: Ctx, p: Particle): void {
 }
 
 function shadowBolt(ctx: Ctx, b: Bolt): void {
-  if (b.age >= b.dur) return;
+  const { phase } = boltPhase(b);
+  if (phase === 'gone') return;
   const sh = shadowOf(b.x, b.y, b.z);
-  const r = b.size * (1.3 + b.z / 90);
+  const r = b.size * headScale(b).sx * (1.3 + b.z / 90);
   ctx.globalAlpha = 0.4 / (1 + b.z / 160);
   dab(ctx, '#000000', sh.x, sh.y, r * 1.4, r * 0.9);
 }
@@ -461,7 +509,7 @@ function toneInk(p: Particle, tone: Tone): string {
 
 function drawSolid(ctx: Ctx, cam: Camera, p: Particle, kind: SolidKind, a: number): void {
   const seen = facets(cam, solidFor(kind, p.shape), [p.x, p.y, p.z], p.size, attitude(p.rot, p.flip, p.shape * TAU));
-  const glass = kind === 'shard' || kind === 'crystal';
+  const glass = kind === 'shard' || kind === 'crystal' || kind === 'flask';
   for (const f of seen) {
     poly(ctx, f.pts);
     ctx.globalAlpha = glass ? a * 0.86 : a;
@@ -529,41 +577,59 @@ function solidParticle(ctx: Ctx, cam: Camera, p: Particle): void {
     ctx.drawImage(ball(p.color, p.alt), -s * (2 * stretch - 1), -s, s * 2 * stretch, s * 2);
     ctx.restore();
   } else if (p.kind === 'flame') {
-    // Its smoke first, darkening in as the fire goes out of it; then the
-    // fire: three licks of its colour round its centre, turning and parting
-    // as it swells (so a ball of them boils), white-hot to begin with.
-    const u = p.age / p.life;
-    const r = s * (1 + u * 1.9);
-    const smoke = Math.min(1, Math.max(0, (u - 0.18) / 0.3)) * Math.pow(1 - u, 0.9) * 0.78;
-    if (smoke > 0.04) {
-      const sr = r * 1.15;
-      ctx.globalAlpha = smoke;
-      ctx.drawImage(billow(tint(p.color, -0.8)), pr.x - sr, pr.y - sr * 1.15 - r * 0.25, sr * 2, sr * 2);
-    }
-    const heat = Math.max(0, 1 - Math.pow(u / 0.72, 1.6));
-    if (heat <= 0.01) return;
-    // White-hot at first, its colour as it swells, darkening as it cools.
-    const hot = Math.max(0, 1 - u / 0.38);
-    const body = flameBody(tint(p.color, -0.55 * Math.min(1, Math.max(0, (u - 0.3) / 0.45))));
-    // Two licks, turning against each other (each is a big fill: a ball of
-    // fire is a few dozen of these, so they are kept to two).
-    const lick = r * (1 + 0.1 * Math.sin(p.age * 38 + p.shape * TAU));
-    for (let i = 0; i < 2; i++) {
-      const ang = p.shape * TAU + i * 2.6 + p.age * (i ? 3 : -2.4);
-      const d = lick * (0.18 + 0.25 * u) * (i ? 1 : 0.3);
-      const lr = lick * (i ? 0.82 : 1.08);
-      ctx.save();
-      ctx.translate(pr.x + Math.cos(ang) * d, pr.y + Math.sin(ang) * d * 0.8 - i * lick * 0.16);
-      ctx.rotate(Math.sin(ang) * 0.45);
-      ctx.globalAlpha = a * heat * (i ? 0.8 : 0.95);
-      ctx.drawImage(body, -lr, -lr * 1.25, lr * 2, lr * 2.5);
-      if (!i && hot > 0.02) {
-        ctx.globalAlpha = a * heat * hot * 0.9;
-        ctx.drawImage(flameBody(p.alt), -lr * 0.62, -lr * 0.85, lr * 1.24, lr * 1.6);
-      }
-      ctx.restore();
-    }
+    paintFlame(ctx, cam, p, pr.x, pr.y, s, a);
   }
+}
+
+/** A flame: a tongue of fire licking up — and back along where it is going,
+ *  so a flame thrown out of a blast streams behind its flight — its heart hot
+ *  at first, its body cooling darker as it climbs, the smoke it turns into
+ *  thickening above it. It flickers between its looks as it burns. */
+function paintFlame(ctx: Ctx, cam: Camera, p: Particle, x: number, y: number, s: number, a: number): void {
+  const u = p.age / p.life;
+  const r = s * (1 + u * 1.25);
+  // Which way it licks: up the screen, bent back by its motion across it.
+  const T = 0.05;
+  const back = project(cam, p.x - p.vx * T, p.y - p.vy * T, Math.max(0, p.z - p.vz * T));
+  const mx = x - back.x;
+  const my = y - back.y;
+  const speed = Math.hypot(mx, my) || 1;
+  const bend = Math.min(1.3, speed / Math.max(1, r * 1.1));
+  const ax = (-mx / speed) * bend;
+  const ay = -1 - Math.max(0, my / speed) * bend * 0.6;
+  const n = Math.hypot(ax, ay);
+  const ux = ax / n;
+  const uy = ay / n;
+  // The smoke it is turning into, over it, thickening as the fire goes.
+  const smoke = Math.min(1, Math.max(0, (u - 0.15) / 0.3)) * Math.pow(1 - u, 0.9) * 0.8;
+  if (smoke > 0.04) {
+    const sr = r * (0.9 + u * 0.5);
+    ctx.globalAlpha = smoke;
+    ctx.drawImage(billow(tint(p.color, -0.82)), x + ux * r * (0.5 + u) - sr, y + uy * r * (0.5 + u) - sr, sr * 2, sr * 2);
+  }
+  const heat = Math.max(0, 1 - Math.pow(u / 0.74, 1.6));
+  if (heat <= 0.01) return;
+  // Cooling: its colour darkens in two steps as it climbs (each step is a set
+  // of sprites to build, so they are few).
+  const cool = Math.round(Math.min(1, Math.max(0, (u - 0.25) / 0.45)) * 2) / 2;
+  const flick = Math.floor(p.age * 13 + p.shape * 11);
+  const look = flick % FLAME_LOOKS;
+  const body = flameBody(tint(p.color, -0.12 - cool * 0.4), tint(mix(p.color, p.alt, 0.5), -cool * 0.45), look);
+  const k = r / FLAME_GIRTH * 0.62;
+  const stretch = 1 + Math.min(0.7, bend * 0.45) + 0.08 * Math.sin(p.age * 31 + p.shape * TAU);
+  ctx.save();
+  // From its foot, a little below its middle.
+  ctx.translate(x - ux * r * 0.5, y - uy * r * 0.5);
+  ctx.rotate(Math.atan2(ux, -uy));
+  ctx.scale(((flick >> 2) & 1 ? -1 : 1) * k, k * stretch);
+  ctx.globalAlpha = a * heat;
+  ctx.drawImage(body, -FLAME_W / 2, -FLAME_H * FLAME_FOOT);
+  const hot = heat * (0.3 + 0.7 * Math.max(0, 1 - u / 0.42));
+  if (hot > 0.03) {
+    ctx.globalAlpha = a * hot;
+    ctx.drawImage(flameHeart(p.alt, look), HEART.x - FLAME_W / 2, HEART.y - FLAME_H * FLAME_FOOT);
+  }
+  ctx.restore();
 }
 
 /** The dark a big light stands in. Light added onto a cream sheet burns out
@@ -679,11 +745,11 @@ function lightParticle(ctx: Ctx, cam: Camera, p: Particle): void {
       const u = p.age / p.life;
       const heat = Math.max(0, 1 - Math.pow(u / 0.6, 1.4));
       if (heat <= 0.01) return;
-      const r = s * (1 + u * 1.9);
-      ctx.globalAlpha = a * heat * 0.16;
-      put(ctx, glow(p.color), pr.x, pr.y, r * 2.4);
-      ctx.globalAlpha = a * heat * heat * 0.4;
-      put(ctx, glow(p.alt), pr.x, pr.y - r * 0.1, r * 0.8);
+      const r = s * (1 + u * 1.25);
+      ctx.globalAlpha = a * heat * 0.12;
+      put(ctx, glow(p.color), pr.x, pr.y, r * 2.2);
+      ctx.globalAlpha = a * heat * heat * 0.32;
+      put(ctx, glow(p.alt), pr.x, pr.y + r * 0.2, r * 0.7);
       return;
     }
   }
@@ -758,37 +824,46 @@ function lightFlash(ctx: Ctx, cam: Camera, e: Flash): void {
 }
 
 function lightBolt(ctx: Ctx, cam: Camera, b: Bolt): void {
+  if (b.head === 'glob') {
+    lightGlob(ctx, cam, b);
+    return;
+  }
   const n = b.tail.length / 3;
   if (n < 1) return;
   const pts: { x: number; y: number; k: number }[] = [];
   for (let i = 0; i < n; i++) pts.push(project(cam, b.tail[i * 3], b.tail[i * 3 + 1], b.tail[i * 3 + 2]));
   ctx.lineCap = 'round';
   // The comet's tail: a soft sleeve of the colour, the colour, a white core
-  // near the head.
-  for (let pass = 0; pass < 3; pass++) {
+  // near the head — but a grenade or a flask leaves only a wake of colour,
+  // and nothing white-hot to hide it.
+  const seen = b.head === 'grenade' || b.head === 'flask';
+  for (let pass = 0; pass < (seen ? 2 : 3); pass++) {
     ctx.strokeStyle = pass === 0 ? b.color : pass === 1 ? tint(b.color, 0.3) : '#ffffff';
-    for (let i = 1; i < n; i++) {
+    // (A thing's wake stops short of it, so no light lies over its body.)
+    for (let i = 1; i < (seen ? n - 2 : n); i++) {
       const f = i / n;
       if (pass === 2 && f < 0.5) continue;
-      const w = b.size * pts[i].k * f * 1.5;
-      ctx.globalAlpha = pass === 0 ? f * 0.3 : f * 0.9;
+      const w = b.size * pts[i].k * f * (seen ? 0.7 : 1.5);
+      ctx.globalAlpha = (pass === 0 ? f * 0.3 : f * 0.9) * (seen ? 0.6 : 1);
       ctx.lineWidth = pass === 0 ? w * 2.6 : pass === 1 ? w : w * 0.45;
       line(ctx, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
     }
   }
-  if (b.age >= b.dur) return;
+  if (boltPhase(b).phase !== 'fly') return;
   const head = pts[n - 1];
   const r = b.size * head.k;
   const light = glow(b.color);
   // A thing thrown is mostly itself — a little light about it, a spark of
   // fuse; a bolt of energy is all light.
-  const thing = b.head === 'ball' || b.head === 'crystal';
+  const thing = b.head === 'ball' || b.head === 'crystal' || b.head === 'grenade' || b.head === 'flask';
   // Its light on the table as it passes over.
   ctx.globalAlpha = (thing ? 0.18 : 0.34) / (1 + b.z / 140);
   put(ctx, light, b.x, b.y, b.size * 5.5, b.size * 4.4);
   if (thing) {
-    ctx.globalAlpha = 0.55;
-    put(ctx, light, head.x, head.y, r * 2.6);
+    // A grenade or a flask is seen, not lit: only a breath of light about it
+    // (the fire glowing in a flask's glass a little more).
+    ctx.globalAlpha = b.head === 'grenade' ? 0.14 : b.head === 'flask' ? 0.4 : 0.55;
+    put(ctx, light, head.x, head.y, r * (b.head === 'grenade' ? 1.9 : 2.6));
     return;
   }
   if (b.head === 'plasma') {
@@ -812,15 +887,120 @@ function lightBolt(ctx: Ctx, cam: Camera, b: Bolt): void {
   put(ctx, light, head.x, head.y, r * 1.8);
 }
 
+/** Where a thrown thing is in its life: swelling in the thrower's hand (`u`
+ *  of its lead), in flight, lying armed where it landed (`u` of its rest), or
+ *  gone. */
+function boltPhase(b: Bolt): { phase: 'lead' | 'fly' | 'rest' | 'gone'; u: number } {
+  const lead = b.lead ?? 0;
+  const t = b.age - lead;
+  if (t < 0) return { phase: 'lead', u: b.age / lead };
+  if (t < b.dur) return { phase: 'fly', u: t / b.dur };
+  const rest = b.rest ?? 0;
+  if (t < b.dur + rest) return { phase: 'rest', u: (t - b.dur) / rest };
+  return { phase: 'gone', u: 1 };
+}
+
+const bump = (u: number, at: number, width: number) => Math.exp(-(((u - at) / width) ** 2));
+
+/** How a thrown thing's head is drawn, across and along: it swells into being
+ *  in the hand; an armed bomb squats where it lands, then throbs — two beats,
+ *  and a last swelling as it goes. `beat` is how hard it is throbbing. */
+function headScale(b: Bolt): { sx: number; sy: number; beat: number } {
+  const { phase, u } = boltPhase(b);
+  if (phase === 'lead') {
+    const e = 0.15 + 0.85 * easeOut(u);
+    return { sx: e, sy: e, beat: 0 };
+  }
+  if (phase !== 'rest') return { sx: 1, sy: 1, beat: 0 };
+  const land = Math.max(0, 1 - u / 0.2);
+  const beat = bump(u, 0.36, 0.08) + 0.85 * bump(u, 0.62, 0.08) + Math.pow(u, 4);
+  return { sx: 1 + 0.3 * land + 0.2 * beat, sy: 1 - 0.32 * land + 0.2 * beat, beat };
+}
+
 /** The body of a thing thrown, tumbling at the head of its flight. */
 function solidBolt(ctx: Ctx, cam: Camera, b: Bolt): void {
-  if (b.age >= b.dur || (b.head !== 'ball' && b.head !== 'crystal')) return;
+  if (b.head === 'glob') {
+    solidGlob(ctx, cam, b);
+    return;
+  }
+  const { phase } = boltPhase(b);
+  if (phase === 'gone' || (b.head !== 'ball' && b.head !== 'crystal' && b.head !== 'grenade' && b.head !== 'flask')) return;
   const turn = b.age * (b.spin ?? 12);
+  // The ink each face prints in: a shell's grooves and fuse dark, a flask's
+  // cork and the dragon stamped on it brown.
+  const flask = b.head === 'flask';
   const body = particle({
-    kind: b.head === 'ball' ? 'casing' : 'shard', x: b.x, y: b.y, z: b.z,
-    size: b.size, rot: turn * 0.6, flip: turn, shape: 0.99, color: b.alt, alt: b.color,
+    kind: flask ? 'scrap' : b.head === 'crystal' ? 'shard' : 'casing', x: b.x, y: b.y, z: b.z,
+    size: b.size * headScale(b).sx, rot: turn * 0.6, flip: turn, shape: 0.99, color: b.alt, alt: flask ? '#6b4428' : b.color,
   });
   drawSolid(ctx, cam, body, b.head, 1);
+}
+
+/** A glob of blood — Lady Geist's essence: a heavy, glossy bead drawn out
+ *  along its flight with a smear of dark behind it, which squats where it
+ *  lands and throbs there, the card darkening under it, until it bursts. */
+function solidGlob(ctx: Ctx, cam: Camera, b: Bolt): void {
+  const { phase } = boltPhase(b);
+  if (phase === 'gone') return;
+  const { sx, sy, beat } = headScale(b);
+  const dark = tint(b.color, -0.45);
+  const n = b.tail.length / 3;
+  if (phase === 'fly' && n > 1) {
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = dark;
+    let prev = project(cam, b.tail[0], b.tail[1], b.tail[2]);
+    for (let i = 1; i < n; i++) {
+      const f = i / n;
+      const q = project(cam, b.tail[i * 3], b.tail[i * 3 + 1], b.tail[i * 3 + 2]);
+      ctx.globalAlpha = 0.75 * f * f;
+      ctx.lineWidth = b.size * q.k * f * 1.3;
+      line(ctx, prev.x, prev.y, q.x, q.y);
+      prev = q;
+    }
+  }
+  const pr = project(cam, b.x, b.y, b.z);
+  const r = b.size * pr.k;
+  if (phase === 'rest') {
+    // The card darkens round it as it throbs.
+    ctx.globalAlpha = 0.3 + 0.35 * Math.min(1, beat);
+    dab(ctx, tint(b.color, -0.7), b.x, b.y + r * 0.3, r * (2.6 + beat), r * (2.1 + beat));
+  }
+  // Drawn out along its flight, like any bead in the air.
+  let angle = 0;
+  let stretch = 1;
+  if (phase === 'fly' && n > 1) {
+    const q = project(cam, b.tail[(n - 2) * 3], b.tail[(n - 2) * 3 + 1], b.tail[(n - 2) * 3 + 2]);
+    const dx = pr.x - q.x;
+    const dy = pr.y - q.y;
+    angle = Math.atan2(dy, dx);
+    stretch = 1 + Math.min(0.9, Math.hypot(dx, dy) / Math.max(1, r * 2.4));
+  }
+  ctx.save();
+  ctx.translate(pr.x, pr.y);
+  ctx.rotate(angle);
+  ctx.globalAlpha = 1;
+  const rx = r * sx;
+  const ry = r * sy;
+  ctx.drawImage(ball(b.color, b.alt), -rx * (2 * stretch - 1), -ry, rx * 2 * stretch, ry * 2);
+  ctx.restore();
+  // Wet: a hard glint high on it.
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.ellipse(pr.x - rx * 0.32, pr.y - ry * 0.4, rx * 0.22, ry * 0.12, -0.6, 0, TAU);
+  ctx.fill();
+}
+
+/** What a glob of essence gives off: a little of its hot heart, and a pulse
+ *  of it with every beat once it is armed. */
+function lightGlob(ctx: Ctx, cam: Camera, b: Bolt): void {
+  const { phase } = boltPhase(b);
+  if (phase === 'gone') return;
+  const pr = project(cam, b.x, b.y, b.z);
+  const r = b.size * pr.k;
+  const { beat } = headScale(b);
+  ctx.globalAlpha = phase === 'rest' ? 0.2 + 0.45 * Math.min(1, beat) : 0.22;
+  put(ctx, glow(b.alt), pr.x, pr.y, r * (2.2 + beat * 1.4));
 }
 
 function lightTracer(ctx: Ctx, cam: Camera, e: Tracer): void {
@@ -1347,34 +1527,53 @@ function drawDecal(ctx: Ctx, e: Decal): void {
     return;
   }
   if (e.style === 'frost') {
-    // Frost creeping out over the paper: needles of ice with side shoots,
-    // over a pale bloom, spreading for the first part of its life.
-    const spread = easeOut(Math.min(1, e.age / 0.35));
-    ctx.globalAlpha = a * 0.4;
-    dab(ctx, e.color, e.x, e.y, r * spread * 1.1);
-    ctx.strokeStyle = e.color;
+    // Frost growing out over the paper as a snowflake — Kelvin's, the one
+    // stamped on his grenade: six arms, each feathered with side shoots that
+    // grow as it spreads, a hexagon of ice at its heart, finer needles
+    // between the arms, over a pale bloom.
+    const spread = easeOut(Math.min(1, e.age / 0.32));
+    const turn = e.seed * TAU;
+    ctx.globalAlpha = a * 0.42;
+    dab(ctx, e.color, e.x, e.y, r * spread * 1.15);
     ctx.lineCap = 'round';
-    ctx.lineWidth = 1.6;
-    ctx.globalAlpha = a * 0.85;
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * TAU + (rng() - 0.5) * 0.3;
-      const len = r * (0.55 + rng() * 0.6) * spread;
+    for (let i = 0; i < 6; i++) {
+      const ang = turn + (i / 6) * TAU;
       const cx = Math.cos(ang), cy = Math.sin(ang);
-      ctx.moveTo(e.x + cx * r * 0.12, e.y + cy * r * 0.12);
+      const len = r * spread;
+      ctx.moveTo(e.x + cx * r * 0.1, e.y + cy * r * 0.1);
       ctx.lineTo(e.x + cx * len, e.y + cy * len);
-      for (const f of [0.45, 0.7]) {
+      for (const [f, k] of [[0.3, 0.3], [0.52, 0.26], [0.72, 0.18], [0.88, 0.1]]) {
         const bx = e.x + cx * len * f, by = e.y + cy * len * f;
-        const shoot = len * 0.22;
-        for (const side of [-0.6, 0.6]) {
+        const shoot = len * k;
+        for (const side of [-1, 1]) {
           ctx.moveTo(bx, by);
-          ctx.lineTo(bx + Math.cos(ang + side) * shoot, by + Math.sin(ang + side) * shoot);
+          ctx.lineTo(bx + Math.cos(ang + side * 1.05) * shoot, by + Math.sin(ang + side * 1.05) * shoot);
         }
       }
+      // A needle between this arm and the next.
+      const mid = ang + TAU / 12;
+      ctx.moveTo(e.x + Math.cos(mid) * r * 0.12, e.y + Math.sin(mid) * r * 0.12);
+      ctx.lineTo(e.x + Math.cos(mid) * len * 0.42, e.y + Math.sin(mid) * len * 0.42);
     }
+    // The plate at its heart.
+    for (let i = 0; i <= 6; i++) {
+      const ang = turn + (i / 6) * TAU + TAU / 12;
+      const x = e.x + Math.cos(ang) * r * 0.16 * spread, y = e.y + Math.sin(ang) * r * 0.16 * spread;
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    // Cold blue under, white ice over: it reads on the cream and on a dark print.
+    ctx.strokeStyle = tint(e.color, -0.45);
+    ctx.globalAlpha = a * 0.55;
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    ctx.strokeStyle = e.color;
+    ctx.globalAlpha = a * 0.95;
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 0.7;
+    ctx.lineWidth = 0.8;
     ctx.stroke();
     return;
   }
@@ -1431,7 +1630,7 @@ export function boundsOf(world: World, cam: Camera): Bounds | null {
   for (const e of world.ents) {
     if (e.delay > 0) continue;
     switch (e.t) {
-      case 'particle': body(e.x, e.y, e.z, e.size * (e.kind === 'flame' ? 9 : 6) + 44); break;
+      case 'particle': body(e.x, e.y, e.z, e.size * (e.kind === 'flame' ? 11 : 6) + 44); break;
       case 'flash': {
         // The flare across the lens reaches furthest.
         const reach = e.r * Math.max(6.4, 3.4 + e.lance * 2.2) + 12;

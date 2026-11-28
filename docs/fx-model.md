@@ -254,7 +254,10 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   on the print; then it goes up in a column of amber fire with a fireball
   round its foot (`DjinnSigil`, `DjinnBlast` in `signature.tsx`; a mark being
   added flares its ring briefly). Spirit Burn (its own tag, `spirit_burn`,
-  280 ms behind the hit that set it off) is a second, magenta fireball. Reverb's dashed hoops drop out of the air onto the
+  280 ms behind the hit that set it off) is the item's icon come alight: an
+  eye opens in hot-pink flame over the card's head, stares an instant and
+  burns away, as a burst of pink fire with a gold heart goes up and the card
+  goes on burning a moment. Reverb's dashed hoops drop out of the air onto the
   card, closing as they come down; Naptime's letters float off before the
   burst; Killing Blow is two slashes of light, each leaving its cut burning
   with a curtain of light in it and sparks thrown along it; Ricochet arcs in
@@ -297,22 +300,42 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   the bolt and the damage type's burst. A **bomb** is lobbed high over the
   table at each target (`lob`: an even pace, so it hangs at the top, swinging
   out to one side, since height climbs the screen and a lob straight up it
-  would read as a line) and goes off where it lands: Lady Geist's Essence Bomb
-  is a ball of plasma that she first balls out of her own blood (her HP cost
-  printed `−1` on her card), bursting in a violet fireball; Kelvin's Frost
-  Grenade is a chunk of ice that bursts into ice, freezing mist, rime over the
-  card and frost spreading on the paper (his heal lands after it, not while it
-  flies); Vortex Web's vacuum grenade lands, sucks the air in for 260 ms (a
+  would read as a line) and goes off where it lands. What flies is the thing
+  itself, after the ability's own icon: Lady Geist's Essence Bomb is a glob
+  of her blood — she draws it up out of her card, beads rising and winding in,
+  and it swells over it (her HP cost printed `−1` there) before she throws; it
+  flies as a glossy bead with a smear of dark behind it, shedding drops that
+  splash where they fall, and, as in Deadlock, it has an arm time: it squats
+  on the card and beats twice, a ripple and a pulse of red with each beat
+  (`ESSENCE_ARM`, the bolt's `rest`), before it bursts in a crown of blood
+  thrown up and out in a ring — coming down round the card and on the cards
+  beside it — with dark smoke and a few pale motes of her essence. Kelvin's
+  Frost Grenade is a pineapple grenade (`solid.ts`: a lathed shell cut into a
+  grid of segments, its fuse dark) that bursts into the snowflake stamped on
+  it: a star of cold racing down six arms, spikes of ice that erupt out of the
+  card, stand an instant and shatter, a freezing cloud that rolls out low and
+  hangs, rime over the card, and frost growing over the paper as a
+  six-armed snowflake (his heal lands after it, not while it flies); Vortex
+  Web's vacuum grenade lands, sucks the air in for 260 ms (a
   shockwave running backwards, motes drawn in) and pops into a web of light;
-  Alchemical Fire throws a flask at every enemy. **Fire** (`flames`,
-  `fireball`) is painted, not added: light added to cream paper only burns
-  out to white, so a flame is a body of colour broken up by brighter tongues
-  and darker pockets, white-hot at first, cooling darker as it climbs and
-  going up as its own smoke, with only a small glow of light at its heart; a
-  fireball is one great ball and a heart of licks, tongues thrown out low, a
-  stem climbing, shockwaves, debris and a scorch burnt into the paper. A flame
-  is a big fill, so each is two licks, and bombs that go off together (a flask
-  at every enemy) share about one blast's worth of fire between them.
+  Alchemical Fire throws a flask of pink glass at every enemy (a lathed
+  bottle with a cork, the dragon a dark flat on its belly, the fire inside it
+  glowing through), which shatters into glass and fire in the item art's
+  violet-to-pink, and leaves each card burning — a low pool of that fire
+  licking up over it (`firePool`) while its Bullet-Resist-down sticker lands.
+  **Fire** (`flames`, `fireball`) is painted, not added: light added to cream
+  paper only burns out to white. A flame is drawn the way the item art draws
+  fire: a tongue of flat colour with ragged licks off its sides and a fleck
+  torn from its tip, a lighter tongue inside it and a hot heart low in that.
+  It licks up the screen and back along its own motion (a tongue thrown out
+  of a blast streams behind its flight), flickers between four looks as it
+  burns, cools darker from its tips, and thickens into the smoke above it as
+  it goes out; only a small glow of light sits at its heart. A fireball is
+  one great tongue and a heart of them, tongues thrown out low, a stem
+  climbing, a shockwave, sparks and embers, debris and a scorch — and no
+  bubble of light over it to wash the fire out. A flame is two fills (its
+  body, its heart) and its smoke, and bombs that go off together (a flask at
+  every enemy) share about one blast's worth of fire between them.
   **Singularity** opens a black hole low over the enemy line — a core of dark
   that swallows the light round it, a ring of light hugging it, a disk of
   matter seen nearly edge on wheeling round it (its far half drawn before the
@@ -320,8 +343,8 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   the top), matter spiralling in — while the enemy cards are dragged toward
   it (the `pull` impulse) and the table rumbles; it collapses into one blast
   as the first blow lands. The timeline gives each the time it needs
-  (`signatureLead`: a lob 300 ms more than a bolt, a vacuum grenade 560, a
-  black hole 1200).
+  (`signatureLead`: a lob 300 ms more than a bolt, Essence Bomb 300 + its arm
+  time, a vacuum grenade 560, a black hole 1200).
 - **the ultimate** (`UltMomentFlash.tsx`) — the name plate is dropped onto
   the table from above; where it lands every card bobs, a shockwave rolls
   out and speed lines burst from behind it.

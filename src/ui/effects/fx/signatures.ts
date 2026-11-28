@@ -3,9 +3,10 @@
  * their look from what they do (a spirit hit bursts, a heal rises, a bolt
  * carries a skill to its target); the ones named here bring their own:
  *
- *   bomb         something lobbed high over the table — a ball of essence, a
+ *   bomb         something lobbed high over the table — a glob of blood, a
  *                frost grenade, a vacuum grenade, a flask of fire — that comes
- *                down on its target and goes off there
+ *                down on its target and goes off there (a glob of essence
+ *                lies armed a beat first)
  *   singularity  a black hole opened over the enemy line: it hangs there
  *                swallowing, drags the cards toward it, and collapses into the
  *                blast that is the damage
@@ -24,22 +25,31 @@ export type Signature =
     flavor: BombFlavor;
     /** The light it gives off, and its white-hot heart. */
     color: string; hot: string;
-    /** What flies: a ball of plasma, or a thing — a grenade's shell, a chunk of ice. */
-    head: 'plasma' | 'ball' | 'crystal';
+    /** What flies: a ball of plasma, a glob of blood, or a thing — a
+     *  grenade's shell, a pineapple grenade, a flask, a chunk of ice. */
+    head: 'plasma' | 'ball' | 'crystal' | 'grenade' | 'flask' | 'glob';
     /** The shell's own colour, for a thing. */
     shell?: string;
+    /** ms it lies armed where it lands before it goes off (Essence Bomb's arm
+     *  time); none for a bomb that goes off as it lands. */
+    arm?: number;
   }
   | { kind: 'singularity'; color: string; hot: string };
 
+/** How long Essence Bomb lies armed on its target before it bursts, ms. */
+export const ESSENCE_ARM = 280;
+
 const SIGNATURES: Record<string, Signature> = {
-  // Lady Geist — Essence Bomb: a ball of her essence, paid for in her own blood.
-  hero_lady_geist: { kind: 'bomb', flavor: 'essence', color: '#9a52ff', hot: '#ff8ae0', head: 'plasma' },
-  // Kelvin — Frost Grenade.
-  hero_kelvin: { kind: 'bomb', flavor: 'frost', color: '#7af1ff', hot: '#ffffff', head: 'crystal', shell: '#d6f8ff' },
+  // Lady Geist — Essence Bomb: a glob of her own blood (the ability's icon is
+  // a heavy drop of it, falling), which lies armed a beat where it lands.
+  hero_lady_geist: { kind: 'bomb', flavor: 'essence', color: '#8e0b1f', hot: '#ff6f6a', head: 'glob', arm: ESSENCE_ARM },
+  // Kelvin — Frost Grenade: a pineapple grenade stamped with a snowflake.
+  hero_kelvin: { kind: 'bomb', flavor: 'frost', color: '#7af1ff', hot: '#ffffff', head: 'grenade', shell: '#6cc0e2' },
   // Vortex Web — the vacuum grenade that pulls a hero in.
   vortex_web: { kind: 'bomb', flavor: 'vortex', color: '#a77bff', hot: '#efe4ff', head: 'ball', shell: '#3b3550' },
-  // Alchemical Fire — a flask of it, at every enemy.
-  alchemical_fire: { kind: 'bomb', flavor: 'fire', color: '#ff5a14', hot: '#ffd04a', head: 'ball', shell: '#7a4a2a' },
+  // Alchemical Fire — a flask of pink glass, at every enemy, burning violet
+  // to pink as the item's art does.
+  alchemical_fire: { kind: 'bomb', flavor: 'fire', color: '#8f45f5', hot: '#ffbdec', head: 'flask', shell: '#efbcb4' },
   // Dynamo — Singularity.
   ult_dynamo: { kind: 'singularity', color: '#ffb347', hot: '#fff1c4' },
 };
@@ -58,10 +68,11 @@ export const VORTEX_PULL = 260;
 export const AFTER_BLAST = 220;
 
 /** How much longer than a plain cast's bolt a signature takes to land on its
- *  targets, ms: a lob is slower than a bolt, and a black hole needs its time
- *  to swallow before it lets go. */
+ *  targets, ms: a lob is slower than a bolt, an armed bomb lies a beat where
+ *  it lands, and a black hole needs its time to swallow before it lets go. */
 export function signatureLead(sig: Signature | null): number {
   if (!sig) return 0;
   if (sig.kind === 'singularity') return 1200;
+  if (sig.arm) return 300 + sig.arm;
   return sig.flavor === 'vortex' ? 300 + VORTEX_PULL : 300;
 }
