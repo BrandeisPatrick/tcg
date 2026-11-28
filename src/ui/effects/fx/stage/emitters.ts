@@ -920,6 +920,8 @@ export function knifeStrike(o: { at: Pt; dir: number; seed: number; density?: nu
 // twisting column of sand and fire.
 
 const SAND = 'rgba(214, 168, 104, 0.55)';
+const DUST = 'rgba(150, 110, 84, 0.5)';
+const GRAIN = '#b38652';
 
 /** Where the stacks' eyes hang over a card `w` × `h` centred on `at`: in a
  *  row over its upper part (the hero's head), high off the table; `r` is
@@ -1006,10 +1008,12 @@ export function djinnGather(o: { at: Pt; w: number; h: number; stacks: number; c
  *  a column of sand and fire twisting up out of the card, taller for more
  *  stacks, with sand and sparks flung round it as it climbs, a flash and a
  *  shockwave at its foot and the paper scorched under it. */
-export function djinnRelease(o: { at: Pt; r: number; stacks: number; color: string; hot: string; seed: number; density?: number }): Ent[] {
+export function djinnRelease(o: { at: Pt; r: number; stacks: number; color: string; hot: string; seed: number; maxH?: number; density?: number }): Ent[] {
   const { at, r, seed, density } = o;
   const big = clamp(o.stacks, 1, 4) / 4;
-  const h = r * (1.5 + big * 0.9);
+  // No higher than the table lets it climb (`maxH`: a card on the far row
+  // would send it up into the page above).
+  const h = Math.max(r * 1.1, Math.min(r * (1.5 + big * 0.9), o.maxH ?? Infinity));
   const spin = 8;
   const rng = seeded(seed);
   const out: Ent[] = [
@@ -1031,9 +1035,29 @@ export function djinnRelease(o: { at: Pt; r: number; stacks: number; color: stri
       orbit: { x: at.x, y: at.y, w: spin * (0.55 + rng() * 0.3), pull: -0.9 },
     }));
   }
+  // Grains and wisps flung off its edge as it turns: thrown out from the
+  // body on the whirl, falling back.
+  for (let i = 0; i < count(14, density); i++) {
+    const a = rng() * TAU;
+    const z = h * (0.15 + rng() * 0.7);
+    const d = r * 0.72 * (0.45 + 0.95 * Math.pow(z / h, 1.2));
+    const wisp = i % 3 === 0;
+    out.push(particle({
+      kind: wisp ? 'puff' : 'shard', x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d, z,
+      vx: -Math.sin(a) * spin * d * 0.6 + Math.cos(a) * 60, vy: Math.cos(a) * spin * d * 0.6 + Math.sin(a) * 60, vz: 40 + rng() * 80,
+      gravity: wisp ? -30 : 900, drag: wisp ? 1.6 : 0.6, rot: rng() * TAU, spin: 10, tumble: 14,
+      size: wisp ? r * (0.1 + rng() * 0.08) : 1.6 + rng() * 1.6, color: wisp ? DUST : GRAIN, alt: GRAIN, shape: rng(),
+      life: 0.5 + rng() * 0.4, delay: 0.08 + rng() * 0.45,
+    }));
+  }
+  // Fire in its foot and climbing its core (painted fire, as the bombs').
+  out.push(...flames({
+    at, seed: seed + 5, count: 11, color: o.color, hot: o.hot, ring: r * 0.12, speed: [5, 30], lift: [140, 280],
+    size: [r * 0.16, r * 0.24], buoy: 320, life: [0.45, 0.7], stagger: 420, density,
+  }));
   // Fire caught up in it.
   out.push(...embers({
-    at, seed: seed + 3, count: 22, color: o.color, alt: o.hot, radius: [r * 0.2, r * 0.6], speed: [10, 40], lift: [150, 340],
+    at, seed: seed + 3, count: 10, color: o.color, alt: o.hot, radius: [r * 0.2, r * 0.6], speed: [10, 40], lift: [150, 340],
     swirl: spin * 0.7, pull: -1.1, gravity: -120, life: [0.55, 0.95], stagger: 260, density,
   }));
   out.push(...sparks({ at, seed: seed + 4, count: 10, color: o.hot, speed: [160, 380], lift: [200, 460], density }));

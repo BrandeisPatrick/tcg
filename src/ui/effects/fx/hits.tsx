@@ -478,7 +478,7 @@ function DjinnConverge({ rect, stacks, at, dur, seed, z = 85 }: { rect: Rect; st
             initial={{ x: x0, opacity: 0 }}
             animate={{ x: [x0, x0, 0], opacity: [0, 1, 1, 0] }}
             transition={{ duration: sec(dur), delay: sec(at), times: [0, 0.3, 0.85, 1] }}
-            style={{ position: 'absolute', left: rect.width / 2 - size / 2, top: rect.height * 0.14, width: size, height: size }}
+            style={{ position: 'absolute', left: rect.width / 2 - size / 2, top: -size * 0.55, width: size, height: size }}
           >
             <StatusMark id="djinns_mark" color={amber} outline={poster.ink} size={size} />
           </motion.div>

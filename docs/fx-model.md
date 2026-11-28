@@ -273,12 +273,17 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   together over the card's middle and where they meet one great eye forms
   shut, opens inside a ring of art-deco rays, and its star kindles; as the
   blow lands the star blazes and the eye is carried up and away, and the
-  djinn is let out of the card — a column of sand and fire twisting up out
-  of it, its bands of sand wound round and turning, fire between them, sand
-  and sparks flung out as it climbs, taller for more stacks (`djinnRelease`,
-  form `column`). No fireball: a djinn is sand and wind out of a lamp. The
+  djinn is let out of the card — a whirl of sand and fire twisting up out of
+  it: a body of blown sand painted in sand's own colours (dark dust at its
+  foot, paler sand as it flares), its edge torn into lumps the whirl carries
+  round, lit bands wound round its near side, fire licking in its foot and
+  core (`flames`) and wound through it where it passes in front, grains and
+  wisps flung off its edge, sand and sparks carried up, taller for more
+  stacks but never higher than the table lets it climb (`djinnRelease`, form
+  `column`, `maxH`). No fireball: a djinn is sand and wind out of a lamp. The
   card flares amber and falls into Mirage's violet dusk. Under calm motion
-  the game's mark is printed instead, one per stack, drawn together, and the
+  the game's mark is printed instead, one per stack over the card's top edge
+  (clear of the sticker's own), drawn together, and the
   great eye on the card at the blow (`DjinnSigil`, `DjinnBlast`,
   `DjinnMarkFlare` in `signature.tsx`; `DjinnConverge` in `hits.tsx`; the
   tag's lead is 640 ms). Spirit Burn (its own tag, `spirit_burn`,
