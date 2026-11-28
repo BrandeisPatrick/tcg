@@ -88,7 +88,7 @@ export function hitStrength(amount: number): number {
 /** How far the viewer sits from a tile when a kick tips it out of the table
  *  plane (CSS `perspective`, px). The tile's wrapper and the FX boxes
  *  printed on it share this, so a print tips exactly as its card does. */
-export const TILT_PERSPECTIVE = 760;
+export const TILT_PERSPECTIVE = 620;
 
 /** The CSS variable a tile's drop shadow reads: 0 at rest on the table,
  *  1 at the top of a lift (see HeroSlot's TILE_SHADOW). */
@@ -146,9 +146,9 @@ export function kickFor(impulse: FxImpulse): Kick {
       return {
         keyframes: {
           x, y, rotate: flat(6, 0),
-          scale: a == null ? [1, 0.965, 1.012, 0.997, 1, 1] : [1, 1.025, 0.995, 1.004, 1, 1],
-          ...rock(8 + 10 * strength, [0, 1, -0.4, 0.16, 0, 0]),
-          [LIFT_VAR]: a == null ? flat(6, 0) : [0, 0.5, 0.1, 0, 0, 0],
+          scale: a == null ? [1, 0.955, 1.016, 0.996, 1, 1] : [1, 1.04, 0.992, 1.005, 1, 1],
+          ...rock(11 + 13 * strength, [0, 1, -0.4, 0.16, 0, 0]),
+          [LIFT_VAR]: a == null ? flat(6, 0) : [0, 0.7, 0.15, 0, 0, 0],
         },
         duration: 0.46,
       };
@@ -160,8 +160,8 @@ export function kickFor(impulse: FxImpulse): Kick {
         keyframes: {
           x, y,
           rotate: [0, -2.4, 1.8, -1, 0.5, -0.2, 0].map((r) => round(r * twist)),
-          scale: [1, 1.04, 0.985, 1.01, 0.997, 1, 1],
-          ...rock(20 + 6 * strength, [0, 1, -0.45, 0.22, -0.08, 0, 0]),
+          scale: [1, 1.06, 0.98, 1.012, 0.997, 1, 1],
+          ...rock(25 + 9 * strength, [0, 1, -0.45, 0.22, -0.08, 0, 0]),
           [LIFT_VAR]: [0, 0.9, 0.2, 0.1, 0, 0, 0],
         },
         duration: 0.66,
@@ -194,7 +194,7 @@ export function kickFor(impulse: FxImpulse): Kick {
       return {
         keyframes: {
           x, y, rotate: flat(9, 0), scale: [1, 1.04, 1.03, 1.025, 1.03, 1.025, 1.03, 0.995, 1],
-          ...rock(7 + 3 * strength, [0, -0.3, 1, 0.35, 1, 0.35, 1, -0.2, 0]),
+          ...rock(9 + 5 * strength, [0, -0.3, 1, 0.35, 1, 0.35, 1, -0.2, 0]),
           [LIFT_VAR]: [0, 0.7, 0.6, 0.5, 0.6, 0.5, 0.6, 0, 0],
         },
         duration: total,
@@ -217,7 +217,7 @@ export function kickFor(impulse: FxImpulse): Kick {
       return {
         keyframes: {
           x, y, rotate: flat(4, 0), scale: [1, 1 + 0.055 * strength, 0.992, 1],
-          ...rock(9 * strength, [0, 1, -0.3, 0]),
+          ...rock(12 * strength, [0, 1, -0.3, 0]),
           [LIFT_VAR]: [0, strength, 0.1, 0],
         },
         duration: 0.4,

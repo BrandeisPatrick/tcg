@@ -249,7 +249,7 @@ function FxBatch({ live }: { live: LiveBatch }) {
         const lead = TAG_INFO.channel.lead;
         if (src.cardId === 'hero_seven') {
           return g.targets.map((p, i) => (
-            <LightningArc key={`${src.iid}-${i}`} from={{ x: p.x + (i % 2 ? 40 : -40), y: Math.max(0, p.y - 260) }} to={p} at={g.at - 180 + i * FX_TIMING.stagger} dur={320} seed={live.key + i} />
+            <LightningArc key={`${src.iid}-${i}`} from={{ x: p.x + (i % 2 ? 46 : -46), y: p.y + 24 }} fromZ={250} to={p} at={g.at - 180 + i * FX_TIMING.stagger} dur={320} seed={live.key + i} />
           ));
         }
         if (!srcRect) return null;

@@ -77,7 +77,7 @@ export function sparks(o: Burst & { color: string; alt?: string }): Ent[] {
 /** Chads of paper punched out of a print: they tumble, show their cream
  *  backs, flutter down and lie on the table a moment. */
 export function chads(o: Burst & { colors: string[]; back?: string }): Ent[] {
-  return launch(o, { speed: [50, 220], lift: [260, 560], size: [4.2, 7.5], spread: 2.2, stagger: 40 }, (rng, base, i) => particle({
+  return launch(o, { speed: [50, 220], lift: [260, 560], size: [5.4, 9.5], spread: 2.2, stagger: 40 }, (rng, base, i) => particle({
     kind: 'scrap', ...base, z: 3,
     gravity: 1250, drag: 2.2, bounce: 0.18,
     rot: rng() * TAU, spin: (rng() - 0.5) * 14,
@@ -89,7 +89,7 @@ export function chads(o: Burst & { colors: string[]; back?: string }): Ent[] {
 
 /** Splinters of glass or crystal. */
 function shards(o: Burst & { color: string; alt?: string }): Ent[] {
-  return launch(o, { speed: [90, 300], lift: [300, 600], size: [6, 11], spread: 2.4, stagger: 30 }, (rng, base) => particle({
+  return launch(o, { speed: [90, 300], lift: [300, 600], size: [7, 12.5], spread: 2.4, stagger: 30 }, (rng, base) => particle({
     kind: 'shard', ...base, z: 4,
     gravity: 1500, drag: 0.5, bounce: 0.3,
     rot: rng() * TAU, spin: (rng() - 0.5) * 12,
@@ -162,6 +162,81 @@ export function ring(o: { at: Pt; r0: number; r1: number; color: string; width?:
   }];
 }
 
+/** A ball of energy hanging over a card with hoops turning round it. */
+export function orb(o: { at: Pt; r: number; color: string; alt?: string; z?: number; rise?: number; hoops?: number; spin?: number; seed: number; life?: number; delay?: number }): Ent[] {
+  return [{
+    t: 'orb', x: o.at.x, y: o.at.y, z: o.z ?? o.r * 1.1, rise: o.rise ?? 0, r: o.r,
+    color: o.color, alt: o.alt ?? FX_INK.cream, hoops: o.hoops ?? 2, spin: o.spin ?? 9, seed: seeded(o.seed)(),
+    age: 0, life: (o.life ?? 520) * MS, delay: (o.delay ?? 0) * MS,
+  }];
+}
+
+/** A shock dome swelling over the table from `r0` to `r1`. */
+export function dome(o: { at: Pt; r0: number; r1: number; color: string; alt?: string; life?: number; delay?: number }): Ent[] {
+  return [{
+    t: 'dome', x: o.at.x, y: o.at.y, r0: o.r0, r1: o.r1, color: o.color, alt: o.alt ?? FX_INK.cream,
+    age: 0, life: (o.life ?? 460) * MS, delay: (o.delay ?? 0) * MS,
+  }];
+}
+
+/** A column of light shot up off the table, `h` high. */
+export function pillar(o: { at: Pt; r: number; h: number; color: string; alt?: string; life?: number; delay?: number }): Ent[] {
+  return [{
+    t: 'pillar', x: o.at.x, y: o.at.y, r: o.r, h: o.h, color: o.color, alt: o.alt ?? FX_INK.cream,
+    age: 0, life: (o.life ?? 520) * MS, delay: (o.delay ?? 0) * MS,
+  }];
+}
+
+/** A curtain of light standing on the line `a`–`b`. */
+export function wall(o: { a: Pt; b: Pt; h: number; color: string; alt?: string; life?: number; delay?: number }): Ent[] {
+  return [{
+    t: 'wall', a: o.a, b: o.b, h: o.h, color: o.color, alt: o.alt ?? FX_INK.cream,
+    age: 0, life: (o.life ?? 420) * MS, delay: (o.delay ?? 0) * MS,
+  }];
+}
+
+/** Lightning from `from` to `to`, each a point on the table and a height
+ *  above it: a jagged path that also bows `arc` px up at mid-flight, with a
+ *  thinner branch or two forking off and dying out sideways. */
+export function lightning(o: {
+  from: Pt & { z?: number }; to: Pt & { z?: number }; seed: number; color?: string; width?: number; arc?: number; life?: number; delay?: number;
+}): Ent[] {
+  const rng = seeded(o.seed);
+  const z0 = o.from.z ?? 0;
+  const z1 = o.to.z ?? 0;
+  const d = Math.hypot(o.to.x - o.from.x, o.to.y - o.from.y, z1 - z0) || 1;
+  const arc = o.arc ?? 0;
+  const SEG = 9;
+  const pts: number[] = [];
+  for (let i = 0; i <= SEG; i++) {
+    const t = i / SEG;
+    const end = i === 0 || i === SEG;
+    const j = end ? 0 : d * 0.07;
+    pts.push(
+      o.from.x + (o.to.x - o.from.x) * t + (rng() - 0.5) * 2 * j,
+      o.from.y + (o.to.y - o.from.y) * t + (rng() - 0.5) * 2 * j,
+      Math.max(0, z0 + (z1 - z0) * t + (end ? 0 : arc * Math.sin(Math.PI * t)) + (rng() - 0.5) * 2 * j),
+    );
+  }
+  const branches: number[][] = [];
+  for (const at of [3, 6]) {
+    const b = [pts[at * 3], pts[at * 3 + 1], pts[at * 3 + 2]];
+    const a = rng() * TAU;
+    let [x, y, z] = b;
+    for (let k = 0; k < 3; k++) {
+      x += Math.cos(a) * d * 0.09 + (rng() - 0.5) * d * 0.06;
+      y += Math.sin(a) * d * 0.09 + (rng() - 0.5) * d * 0.06;
+      z = Math.max(0, z - d * 0.05 + (rng() - 0.5) * d * 0.08);
+      b.push(x, y, z);
+    }
+    branches.push(b);
+  }
+  return [{
+    t: 'lightning', pts, branches, width: o.width ?? 4.2, color: o.color ?? FX_INK.bolt, alt: '#ffffff',
+    age: 0, life: (o.life ?? 300) * MS, delay: (o.delay ?? 0) * MS,
+  }];
+}
+
 /** A projectile thrown from `from` to `to`: it bows sideways by `bulge` of
  *  the distance and climbs `arc` px toward the viewer at mid-flight. */
 export function bolt(o: {
@@ -196,7 +271,7 @@ export function tracers(o: { from: Pt; to: Pt; color: string; seed: number; roun
     const off = (rng() - 0.5) * 2 * spread;
     return {
       t: 'tracer' as const, a: o.from, b: { x: o.to.x + nx * off, y: o.to.y + ny * off },
-      z: 22, len: clamp(d * 0.45, 30, 90), width: 4, color: o.color, alt: FX_INK.cream,
+      z: 22, len: clamp(d * 0.45, 30, 90), width: 5, color: o.color, alt: FX_INK.cream,
       age: 0, life: o.dur * MS, delay: i * o.gap * MS,
     };
   });
@@ -216,7 +291,7 @@ export function muzzleBlast(o: { at: Pt; dir: number; ink: string; seed: number;
   const side = o.dir + Math.PI / 2;
   for (let i = 0; i < o.rounds; i++) {
     const delay = i * o.gap;
-    out.push(...flash({ at: off(o.at, o.dir, 6), r: 17, color: o.ink, spikes: 5, seed: o.seed + i, z: 22, life: 140, delay, rot: o.dir, lance: 1.5 }));
+    out.push(...flash({ at: off(o.at, o.dir, 6), r: 22, color: o.ink, spikes: 6, seed: o.seed + i, z: 22, life: 150, delay, rot: o.dir, lance: 1.5 }));
     out.push(...sparks({ at: o.at, seed: o.seed + 31 * i + 3, count: 2, color: o.ink, dir: o.dir, spread: 0.7, speed: [220, 460], lift: [60, 200], density: o.density, delay }));
     out.push(...puffs({ at: off(o.at, o.dir, 8), seed: o.seed + 17 * i + 5, count: 2, dir: o.dir, spread: 1, speed: [40, 110], size: [8, 14], density: o.density, delay: delay + 20 }));
     // The casing spins out to the shooter's side and a little back.
@@ -246,26 +321,33 @@ export function gunImpact(o: { at: Pt; dir: number; seed: number; power?: number
   ];
 }
 
-/** Spirit damage: a bloom, a shockwave along the table and a halo lifting
- *  off the card, embers winding up toward the viewer, crystal splinters. */
+/** Spirit damage: a ball of the ink swells out of the print with hoops
+ *  turning round it, a dome of force rolls off the card and a column of light
+ *  stands up out of it; a shockwave runs along the table and a halo lifts
+ *  off, embers wind up toward the viewer, and crystal is thrown clear. */
 export function spiritBurst(o: { at: Pt; r: number; ink: string; seed: number; big?: boolean; density?: number }): Ent[] {
   const big = !!o.big;
   return [
     ...flash({ at: o.at, r: o.r * (big ? 0.62 : 0.5), color: o.ink, spikes: 8, seed: o.seed, z: 12, life: 200 }),
+    ...pillar({ at: o.at, r: o.r * (big ? 0.5 : 0.4), h: o.r * (big ? 3.6 : 2.8), color: o.ink, life: big ? 620 : 520 }),
+    ...dome({ at: o.at, r0: o.r * 0.35, r1: o.r * (big ? 1.9 : 1.45), color: o.ink, life: 480 }),
+    ...orb({ at: o.at, r: o.r * (big ? 0.5 : 0.4), color: o.ink, seed: o.seed + 5, hoops: big ? 3 : 2, rise: 70, life: big ? 620 : 520, delay: 40 }),
     ...ring({ at: o.at, r0: o.r * 0.5, r1: o.r * (big ? 2.7 : 2.1), color: o.ink, width: 4, life: 560 }),
-    ...ring({ at: o.at, r0: o.r * 0.35, r1: o.r * 1.4, color: FX_INK.cream, width: 2.5, life: 620, z: 10, rise: 260, delay: 60 }),
-    ...embers({ at: o.at, seed: o.seed + 1, count: big ? 22 : 14, color: o.ink, radius: [o.r * 0.2, o.r * 0.8], speed: [10, 70], lift: [140, 360], swirl: 2.6, life: [0.7, 1.15], density: o.density }),
+    ...embers({ at: o.at, seed: o.seed + 1, count: big ? 16 : 10, color: o.ink, radius: [o.r * 0.2, o.r * 0.8], speed: [10, 70], lift: [140, 360], swirl: 2.6, life: [0.7, 1.15], density: o.density }),
     ...shards({ at: o.at, seed: o.seed + 2, count: big ? 7 : 4, color: o.ink, speed: [90, 260], lift: [300, 560], density: o.density }),
   ];
 }
 
-/** Pure damage tears the print from `a` to `b`: glass thrown off either side
- *  of the rip, sparks racing along it. */
+/** Pure damage tears the print from `a` to `b`: a curtain of light stands in
+ *  the rip, glass is thrown off either side of it, sparks race along it. */
 export function pureTear(o: { a: Pt; b: Pt; seed: number; density?: number }): Ent[] {
   const rng = seeded(o.seed);
   const along = Math.atan2(o.b.y - o.a.y, o.b.x - o.a.x);
   const mid = { x: (o.a.x + o.b.x) / 2, y: (o.a.y + o.b.y) / 2 };
-  const out: Ent[] = [...flash({ at: mid, r: 14, color: FX_INK.pure, spikes: 4, seed: o.seed, z: 10, rot: along })];
+  const out: Ent[] = [
+    ...wall({ a: o.a, b: o.b, h: dist(o.a, o.b) * 0.75, color: FX_INK.pure, life: 460 }),
+    ...flash({ at: mid, r: 14, color: FX_INK.pure, spikes: 4, seed: o.seed, z: 10, rot: along }),
+  ];
   for (let i = 0; i < count(9, o.density); i++) {
     const t = rng();
     const at = { x: o.a.x + (o.b.x - o.a.x) * t, y: o.a.y + (o.b.y - o.a.y) * t };
@@ -287,11 +369,14 @@ export function bleedSpill(o: { at: Pt; width: number; seed: number; count: numb
   return out;
 }
 
-/** A card going down: the big star, shockwaves, torn print thrown high,
- *  sparks, and dust rolling out along the table. */
+/** A card going down: the big star, a dome of the blast and a column of
+ *  light where it stood, shockwaves, torn print thrown high, sparks, and dust
+ *  rolling out along the table. */
 export function koBlast(o: { at: Pt; r: number; seed: number; dir?: number; density?: number }): Ent[] {
   return [
     ...flash({ at: o.at, r: 36, color: poster.red, spikes: 9, seed: o.seed, z: 26, life: 260 }),
+    ...dome({ at: o.at, r0: o.r * 0.3, r1: o.r * 1.15, color: poster.red, life: 420 }),
+    ...pillar({ at: o.at, r: o.r * 0.34, h: o.r * 2.6, color: FX_INK.ko, alt: FX_INK.cream, life: 620 }),
     ...ring({ at: o.at, r0: 20, r1: o.r * 1.9, color: poster.ink, width: 5, life: 600 }),
     ...ring({ at: o.at, r0: o.r * 0.3, r1: o.r * 1.4, color: FX_INK.ko, width: 3, life: 560, delay: 50 }),
     ...chads({ at: o.at, seed: o.seed + 1, count: 16, colors: [poster.frame, FX_INK.ko, poster.paperBand, FX_INK.bullet], dir: o.dir, spread: o.dir == null ? TAU : 3.4, speed: [80, 340], lift: [300, 680], size: [5, 9], density: o.density }),
@@ -323,20 +408,24 @@ export function healRise(o: { at: Pt; width: number; height: number; seed: numbe
   return out;
 }
 
-/** A Shield taking the blow: a green shockwave and sparks skidding off low
- *  across the table; when it breaks, the shield itself comes apart. */
+/** A Shield taking the blow: its dome flares over the card, a green
+ *  shockwave and sparks skid off low across the table; when it breaks, the
+ *  shield itself comes apart. */
 export function shieldSkid(o: { at: Pt; r: number; seed: number; broken?: boolean; density?: number }): Ent[] {
   return [
     ...flash({ at: o.at, r: o.r * 0.42, color: poster.green, spikes: 6, seed: o.seed, z: 14 }),
+    ...dome({ at: o.at, r0: o.r * 0.95, r1: o.r * (o.broken ? 1.5 : 1.15), color: poster.green, life: o.broken ? 420 : 560 }),
     ...ring({ at: o.at, r0: o.r * 0.5, r1: o.r * 1.5, color: poster.green, width: 4, life: 450 }),
     ...sparks({ at: o.at, seed: o.seed + 1, count: 8, color: poster.green, speed: [260, 520], lift: [40, 170], density: o.density }),
     ...(o.broken ? shards({ at: o.at, seed: o.seed + 2, count: 8, color: poster.green, density: o.density }) : []),
   ];
 }
 
-/** Gold going off round a card — Unstoppable shrugging, a level gained. */
+/** Gold going off round a card — Unstoppable shrugging, a level gained: a
+ *  column of it stands up out of the card. */
 export function goldBurst(o: { at: Pt; r: number; seed: number; density?: number }): Ent[] {
   return [
+    ...pillar({ at: o.at, r: o.r * 0.5, h: o.r * 3, color: FX_INK.gold, life: 640 }),
     ...ring({ at: o.at, r0: o.r * 0.5, r1: o.r * 1.7, color: FX_INK.gold, width: 4, life: 560 }),
     ...ring({ at: o.at, r0: o.r * 0.4, r1: o.r * 1.2, color: FX_INK.cream, width: 2.5, life: 600, z: 8, rise: 240, delay: 80 }),
     ...sparks({ at: o.at, seed: o.seed + 1, count: 9, color: FX_INK.gold, speed: [180, 420], lift: [120, 380], density: o.density }),

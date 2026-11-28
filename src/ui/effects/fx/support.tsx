@@ -393,8 +393,8 @@ export function StatusStamp({ rect, ev, at, hold, index = 0 }: { rect: Rect; ev:
       {/* Flourishes per status, behind the sticker. */}
       {discharge && (
         <>
-          <LightningArc from={{ x: rect.left + rect.width * 0.3, y: rect.top - 40 }} to={{ x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 }} at={at - 60} dur={280} seed={ev.seq} />
-          <LightningArc from={{ x: rect.left + rect.width * 0.8, y: rect.top - 30 }} to={{ x: rect.left + rect.width * 0.55, y: rect.top + rect.height * 0.45 }} at={at + 40} dur={280} seed={ev.seq + 1} />
+          <LightningArc from={{ x: rect.left + rect.width * 0.2, y: rect.top + rect.height * 0.55 }} fromZ={190} to={{ x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 }} at={at - 60} dur={280} seed={ev.seq} />
+          <LightningArc from={{ x: rect.left + rect.width * 0.85, y: rect.top + rect.height * 0.5 }} fromZ={170} to={{ x: rect.left + rect.width * 0.55, y: rect.top + rect.height * 0.45 }} at={at + 40} dur={280} seed={ev.seq + 1} />
           <Fixed rect={rect} clip z={80}><Wash color={FX_INK.lightning} peak={0.7} at={at - 40} dur={260} /></Fixed>
         </>
       )}

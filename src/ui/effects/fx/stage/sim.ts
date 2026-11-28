@@ -1,12 +1,15 @@
 /**
- * The FX stage's world — the table seen from straight above, with height.
+ * The FX stage's world — the table, with height.
  *
  * Everything the stage draws lives in three dimensions: x / y are viewport
  * pixels on the table (the same space the slots' bounding boxes are in) and
- * z is height above it, toward the viewer. A camera hanging over the middle
- * of the viewport projects that to the screen, so a spark thrown upward
- * grows and slides outward as it climbs, falls back, bounces, and drags its
- * shadow across the paper below — the depth a flat print cannot show.
+ * z is height above it, toward the viewer. The camera hangs over the player's
+ * seat — below the table's middle, looking across it with its film held
+ * parallel to the table (a shifted lens). So the table itself is drawn exactly
+ * where it is — a card stays a rectangle, a ring on the paper a circle — while
+ * anything with height climbs up the screen and grows as it comes at the lens:
+ * a spark arcs up and falls back, a column of light leans away from the seat,
+ * and each thing drags its shadow across the paper below.
  *
  * Pure: no DOM, no canvas, no clock. `step` advances a world by `dt` seconds
  * and `project` is the camera, so both are pinned by tests; draw.ts paints a
@@ -22,10 +25,26 @@ export interface Camera {
   f: number;
 }
 
-export const CAMERA_HEIGHT = 640;
+export const CAMERA_HEIGHT = 820;
+/** How far down the screen from the table's middle the camera hangs — the
+ *  player's seat. Height then reads as a climb up the screen: about
+ *  `CAMERA_SEAT / CAMERA_HEIGHT` px per px at the middle of the table. */
+export const CAMERA_SEAT = 600;
+
+/** The camera for a table whose middle is `table` (viewport px). */
+export function seatCamera(table: Pt): Camera {
+  return { cx: table.x, cy: table.y + CAMERA_SEAT, f: CAMERA_HEIGHT };
+}
 /** Shadow offset per pixel of height — the light the tiles' own drop
  *  shadows imply: overhead, a little behind the top edge of the screen. */
-export const LIGHT = { x: 0.08, y: 0.4 } as const;
+export const LIGHT = { x: 0.1, y: 0.3 } as const;
+/** The same light as a direction, pointing from a surface toward it: what a
+ *  face is shaded against (stage/solid.ts). */
+export const LIGHT_DIR: readonly [number, number, number] = (() => {
+  const v = [-0.34, -0.5, 0.8];
+  const n = Math.hypot(v[0], v[1], v[2]);
+  return [v[0] / n, v[1] / n, v[2] / n] as const;
+})();
 
 interface Projected { x: number; y: number; k: number }
 
@@ -153,7 +172,60 @@ export interface Tracer extends Timed {
   color: string; alt: string;
 }
 
-export type Ent = Particle | Ring | Flash | Decal | Bolt | Tracer;
+/** A ball of energy hanging over a card: a lit sphere with hoops turning
+ *  round it. It swells out of the print, holds, and collapses. */
+export interface Orb extends Timed {
+  t: 'orb';
+  x: number; y: number; z: number;
+  /** px/s the orb climbs. */
+  rise: number;
+  r: number;
+  color: string; alt: string;
+  /** How many hoops circle it, and how fast they turn (rad/s). */
+  hoops: number;
+  spin: number;
+  /** 0..1 — the hoops' starting tilt and phase. */
+  seed: number;
+}
+
+/** A shock dome: a hemisphere of force standing on the table, swelling from
+ *  `r0` to `r1` and thinning as it goes. */
+export interface Dome extends Timed {
+  t: 'dome';
+  x: number; y: number;
+  r0: number; r1: number;
+  color: string; alt: string;
+}
+
+/** A column of light standing on the table: it shoots up to `h`, then thins
+ *  away. */
+export interface Pillar extends Timed {
+  t: 'pillar';
+  x: number; y: number;
+  r: number; h: number;
+  color: string; alt: string;
+}
+
+/** A curtain of light standing on the line `a`–`b` of the table, `h` high —
+ *  the sheet a cut leaves in the air. */
+export interface Wall extends Timed {
+  t: 'wall';
+  a: Pt; b: Pt;
+  h: number;
+  color: string; alt: string;
+}
+
+/** Lightning: a jagged path through the air (x, y, z triples) with thinner
+ *  branches forking off it. It flickers for its whole short life. */
+export interface Lightning extends Timed {
+  t: 'lightning';
+  pts: number[];
+  branches: number[][];
+  width: number;
+  color: string; alt: string;
+}
+
+export type Ent = Particle | Ring | Flash | Decal | Bolt | Tracer | Orb | Dome | Pillar | Wall | Lightning;
 
 export interface World {
   ents: Ent[];
@@ -289,10 +361,47 @@ export function step(world: World, dt: number): void {
       if (!stepParticle(e, dt, world, born)) continue;
     } else if (e.t === 'bolt') {
       stepBolt(e, dt, world, born);
-    } else if (e.t === 'ring') {
+    } else if (e.t === 'ring' || e.t === 'orb') {
       e.z += e.rise * dt;
     }
     kept.push(e);
   }
   world.ents = born.length ? kept.concat(born) : kept;
+}
+
+// ---------------------------------------------------------------------------
+// Pacing — the world keeps the clock's time, however the frames come.
+// ---------------------------------------------------------------------------
+
+/** The longest single step the world takes: a longer frame is walked in
+ *  several, so a bounce is not stepped over. */
+export const MAX_STEP = 1 / 30;
+/** A gap this long between frames (seconds) was not a slow frame but a tab
+ *  asleep: the world picks up where it left off instead of jumping ahead. */
+export const STALL = 0.25;
+
+/** Advance the world by a frame that took `dt` seconds — in real time. A slow
+ *  machine sees fewer frames of a burst, not a longer burst: were the world
+ *  to slow down with the frames, what is in the air would stay there, the
+ *  next burst would land on top of it, and the frames would get slower still. */
+export function advance(world: World, dt: number): void {
+  let left = dt > STALL ? MAX_STEP : dt;
+  while (left > 1e-6) {
+    const h = Math.min(MAX_STEP, left);
+    step(world, h);
+    left -= h;
+  }
+}
+
+/** How hard the stage is finding it to keep up: a running mean of its frame
+ *  times, in ms. `strained` folds one more frame in. */
+export const EASY_FRAME = 1000 / 60;
+export function strained(strain: number, frameMs: number): number {
+  return strain + (Math.min(frameMs, 120) - strain) * 0.2;
+}
+
+/** The share of a burst to throw at this strain: all of it while the frames
+ *  come in time, thinning as they slip, down to under half at 20 a second. */
+export function relief(strain: number): number {
+  return Math.max(0.45, Math.min(1, 1 - ((strain - 22) / 28) * 0.55));
 }

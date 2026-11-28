@@ -13,15 +13,12 @@
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useFxCalm } from '../FxMotionContext';
 import { type Bounds, boundsOf, paint } from './draw';
-import { CAMERA_HEIGHT, type Camera, type Ent, type World, createWorld, step } from './sim';
+import { EASY_FRAME, STALL, type Camera, type Ent, type World, advance, createWorld, relief, seatCamera, strained } from './sim';
 
 /** A cue this late was booked for a frame that never came (a hidden tab
  *  stalls the loop) — playing it now would be a burst out of nowhere. */
 const STALE_MS = 400;
 const MAX_DPR = 2;
-/** The longest step the world takes in one frame; a stall resumes in slow
- *  motion rather than teleporting everything to the floor. */
-const MAX_DT = 0.05;
 
 /** The canvas's layer: above every wash and sticker, below the numerals. */
 const STAGE_Z = 88;
@@ -30,17 +27,30 @@ interface Cue { due: number; fn: () => void; dead: boolean }
 
 class FxStageEngine {
   readonly world: World = createWorld();
-  /** Thins bursts on small screens; emitters read it through `add`'s caller. */
-  density = 1;
+  /** The share of each burst the screen asks for (less on a small one). */
+  private base = 1;
+  /** How hard the frames are to make, as a running mean of their times (ms). */
+  private strain = EASY_FRAME;
   private cues: Cue[] = [];
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
-  private cam: Camera = { cx: 0, cy: 0, f: CAMERA_HEIGHT };
+  private cam: Camera = seatCamera({ x: 0, y: 0 });
   private raf = 0;
   private last = 0;
   /** What the last frame drew over (CSS px) — all the next one has to clear. */
   private painted: Bounds | null = null;
   private aimed = false;
+
+  /** Thins bursts: on a small screen, and on any screen while the frames are
+   *  coming slowly — the stage sheds its own load rather than fall behind.
+   *  Emitters read it through `add`'s caller. */
+  get density(): number {
+    return this.base * relief(this.strain);
+  }
+
+  set density(share: number) {
+    this.base = share;
+  }
 
   attach(canvas: HTMLCanvasElement | null): void {
     this.canvas = canvas;
@@ -58,15 +68,16 @@ class FxStageEngine {
     c.width = Math.round(w * dpr);
     c.height = Math.round(h * dpr);
     this.ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (!this.aimed) this.cam = { cx: w / 2, cy: h / 2, f: CAMERA_HEIGHT };
+    if (!this.aimed) this.cam = seatCamera({ x: w / 2, y: h / 2 });
     this.painted = null;   // resizing the backing store wiped it
   };
 
-  /** Hang the camera over `p` — the middle of the table, wherever the board
-   *  sits in the viewport — so what flies up spreads evenly out from it. */
+  /** Aim the camera at `p` — the middle of the table, wherever the board
+   *  sits in the viewport. It hangs over the player's seat, below that point,
+   *  so what flies up climbs the screen (sim.ts `seatCamera`). */
   lookAt(p: { x: number; y: number }): void {
     this.aimed = true;
-    this.cam = { cx: p.x, cy: p.y, f: CAMERA_HEIGHT };
+    this.cam = seatCamera(p);
   }
 
   /** Run `fn` in `delayMs`, on the frame loop's clock. Returns a cancel. */
@@ -103,8 +114,9 @@ class FxStageEngine {
 
   private frame = (t: number): void => {
     this.raf = 0;
-    const dt = this.last ? Math.min(MAX_DT, (t - this.last) / 1000) : 0;
+    const dt = this.last ? (t - this.last) / 1000 : 0;
     this.last = t;
+    if (dt > 0 && dt < STALL) this.strain = strained(this.strain, dt * 1000);
     if (this.cues.length) {
       const due = this.cues.filter((c) => c.due <= t);
       if (due.length) {
@@ -112,7 +124,7 @@ class FxStageEngine {
         for (const c of due) if (!c.dead && t - c.due < STALE_MS) c.fn();
       }
     }
-    step(this.world, dt);
+    advance(this.world, dt);
     this.clear();
     if (this.ctx && this.world.ents.length) {
       paint(this.ctx, this.world, this.cam);

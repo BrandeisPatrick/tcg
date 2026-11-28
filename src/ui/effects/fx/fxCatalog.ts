@@ -131,5 +131,7 @@ export const FX_INK = {
   pure: palette.pure,
   ko: palette.danger,
   lightning: '#e6ecff',
+  /** A bolt of lightning's body, under its white core: it has to read on the cream sheet. */
+  bolt: '#7fa6ff',
   smoke: 'rgba(120, 112, 100, 0.55)',
 } as const;

@@ -1,27 +1,28 @@
 /**
  * "Card got hit" — one animation family per damage type, and a unique intro
- * for every tagged effect. Each family prints its mark on the card (a wash
- * of light off the impact, holes, a rune, a tear, the amount in stencil
- * digits) and throws the rest into the air on the FX stage, where it has
- * height and falls back to the table. The tile itself rocks via FxImpulse.
+ * for every tagged effect. Each family leaves its mark on the card (light off
+ * the impact, craters, a tear, the amount as a block of type) and throws the
+ * rest into the air on the FX stage, where it has volume and height and falls
+ * back to the table. The tile itself rocks via FxImpulse.
  *
- *   bullet  gunfire — muzzle flash, casings, a tracer volley; holes punched
- *           into the print one after another, sparks carrying on past them
- *           and chads of the card flung up
- *   spirit  arcane — a plum bloom, a shockwave along the table and a halo
- *           lifting off the card, the rune swinging up out of it, embers
- *           winding toward the viewer
- *   pure    raw — a teal tear ripped across the card, glass thrown off
- *           either side of it; Bleed instead runs red down the print and
- *           drips onto the paper
+ *   bullet  gunfire — muzzle flash, casings, a tracer volley; craters punched
+ *           into the print one after another, the card torn up round each,
+ *           sparks carrying on past them and chads of the card flung up
+ *   spirit  arcane — a ball of the ink swells out of the print with hoops
+ *           turning round it, a dome of force rolls off the card and a column
+ *           of light stands in it, embers winding toward the viewer
+ *   pure    raw — the print torn across and its halves curled up off the
+ *           table, a curtain of teal light in the rip, glass thrown off
+ *           either side; Bleed instead runs red down the print and drips
+ *           onto the paper
  *   KO      the print cracks from the impact point, then the card itself
  *           breaks into shards that fly off the table; the K.O. sticker is
  *           slammed down on what is left
  *
  * Tagged hits add their own lead-in before the impact: Djinn's Mark glyphs
- * converge on the target and detonate amber, an Echo rings in, Naptime's
- * letters float off before the burst, a Killing Blow slashes first, a
- * Ricochet bounces in, Tesla arcs across.
+ * converge on the target and detonate amber, an Echo's hoops drop onto the
+ * card, Naptime's letters float off before the burst, a Killing Blow slashes
+ * first, a Ricochet bounces in, Tesla arcs across.
  */
 import { motion } from 'framer-motion';
 import type { HitFx } from '@/engine/types';
@@ -30,10 +31,10 @@ import { fonts } from '../../tokens';
 import { FX_INK, FX_TIMING, TAG_INFO, numeralInk, tagLead } from './fxCatalog';
 import { useFxCalm } from './FxMotionContext';
 import { type Pt, type Rect, angleOf, center, clamp, edgePoint, scatterInRect, seeded } from './geometry';
-import { Bolt, EASE_OUT, Fixed, Gunfire, LightningArc, Numeral, Ring, Sheen, Stamp, Wash, numeralSize, sec } from './primitives';
+import { Bolt, EASE_OUT, Fixed, Gunfire, LightningArc, Numeral, Sheen, Stamp, Wash, numeralSize, sec } from './primitives';
 import { ShatterPieces, TearHalves } from './shatter';
 import { useStage } from './stage/FxStage';
-import { bleedSpill, castCharge, chads, gunImpact, koBlast, pureTear, ring, sparks, spiritBurst, stampDust } from './stage/emitters';
+import { bleedSpill, castCharge, chads, dome, gunImpact, koBlast, pureTear, ring, sparks, spiritBurst, stampDust, wall } from './stage/emitters';
 
 const stampSize = (rect: Rect) => clamp(Math.round(rect.width * 0.1), 11, 22);
 
@@ -139,33 +140,69 @@ const STAMPED_TAGS = new Set<string>(['djinns_mark', 'reverb', 'naptime', 'execu
 // Bullet — gunfire.
 // ---------------------------------------------------------------------------
 
-/** A hole punched through the print: the paper torn up round it, dark
- *  inside, light catching the far lip. */
-function BulletHole({ x, y, size, at, hold }: { x: number; y: number; size: number; at: number; hold: number }) {
+/** The card torn up round a bullet hole: petals of it curled toward the
+ *  viewer, in the crater's own 32-unit box. Those on the far side from the
+ *  lamp catch it; the rest are in their own shade. */
+const HOLE_PETALS = Array.from({ length: 7 }, (_, i) => {
+  const a = (i / 7) * Math.PI * 2 + 0.35;
+  const tip = 10.6 + (i % 3) * 1.5;
+  const at = (ang: number, r: number) => `${(16 + Math.cos(ang) * r).toFixed(2)} ${(16 + Math.sin(ang) * r).toFixed(2)}`;
+  return {
+    d: `M ${at(a - 0.36, 6)} L ${at(a - 0.05, tip)} L ${at(a + 0.36, 6)} Z`,
+    // The lamp is up and to the left: a petal curled up on the lower right
+    // faces it.
+    lit: Math.cos(a - 0.9) > 0.1,
+  };
+});
+
+/** A hole punched through the print, with a depth: the card pressed in
+ *  round it, torn petals of it standing up off the print and throwing their
+ *  shadows, the far wall of the hole showing the card's thickness, dark
+ *  beneath. */
+function BulletHole({ x, y, size, at, hold, turn = 0 }: { x: number; y: number; size: number; at: number; hold: number; turn?: number }) {
   return (
-    <>
-      <motion.div
-        initial={{ scale: 2.2, opacity: 0 }}
-        animate={{ scale: [2.2, 0.88, 1, 1], opacity: [0, 1, 1, 0] }}
-        transition={{ duration: sec(hold), delay: sec(at), times: [0, 0.06, 0.8, 1], ease: EASE_OUT }}
-        style={{ position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size }}
-      >
-        <svg viewBox="0 0 24 24" width="100%" height="100%" style={{ overflow: 'visible' }}>
-          <g stroke={poster.ink} strokeWidth="1.3" strokeLinecap="round" opacity="0.9">
-            <line x1="12" y1="12" x2="0" y2="4" />
-            <line x1="12" y1="12" x2="24" y2="7" />
-            <line x1="12" y1="12" x2="16" y2="25" />
-            <line x1="12" y1="12" x2="3" y2="22" />
+    <motion.div
+      initial={{ scale: 2.4, opacity: 0 }}
+      animate={{ scale: [2.4, 0.84, 1.04, 1, 1], opacity: [0, 1, 1, 1, 0] }}
+      transition={{ duration: sec(hold), delay: sec(at), times: [0, 0.06, 0.11, 0.8, 1], ease: EASE_OUT }}
+      style={{ position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size }}
+    >
+      <svg viewBox="0 0 32 32" width="100%" height="100%" style={{ overflow: 'visible' }}>
+        <defs>
+          <radialGradient id="fx-hole-dent">
+            <stop offset="0.3" stopColor="#000" stopOpacity="0.62" />
+            <stop offset="0.62" stopColor="#000" stopOpacity="0.3" />
+            <stop offset="1" stopColor="#000" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="fx-hole-wall" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#8a6a48" />
+            <stop offset="1" stopColor="#e9d7b2" />
+          </linearGradient>
+        </defs>
+        {/* The dent: the print pressed in round the hole. */}
+        <circle cx="16" cy="16" r="16" fill="url(#fx-hole-dent)" />
+        <g transform={`rotate(${turn} 16 16)`}>
+          <g stroke={poster.ink} strokeWidth="1.1" strokeLinecap="round" opacity="0.85">
+            <line x1="16" y1="16" x2="1" y2="6" />
+            <line x1="16" y1="16" x2="31" y2="9" />
+            <line x1="16" y1="16" x2="21" y2="32" />
+            <line x1="16" y1="16" x2="4" y2="28" />
           </g>
-          <path d="M12 3.5 L15 5.2 L18.6 5.4 L18.9 9 L20.6 12 L18.8 15 L18.5 18.6 L15 18.8 L12 20.6 L9 18.8 L5.4 18.6 L5.2 15 L3.4 12 L5.2 9 L5.4 5.4 L9 5.2 Z"
-            fill={FX_INK.cream} stroke={poster.ink} strokeWidth="0.8" strokeLinejoin="round" />
-          <circle cx="12" cy="12" r="5.4" fill="#0b0908" />
-          <path d="M7.4 10.4 A5 5 0 0 1 10.4 7.4" stroke="rgba(0, 0, 0, 0.55)" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-          <path d="M16.9 13.4 A5.2 5.2 0 0 1 13.4 16.9" stroke="rgba(255, 255, 255, 0.6)" strokeWidth="1.1" fill="none" strokeLinecap="round" />
-        </svg>
-      </motion.div>
-      <Ring cx={x} cy={y} size={size * 2.2} color={FX_INK.bullet} at={at} dur={260} from={0.4} to={2.2} width={2} />
-    </>
+          {/* The petals' shadows on the print, then the petals. */}
+          <g transform="translate(1.5 2.2)" fill="#000" opacity="0.5">
+            {HOLE_PETALS.map((p, i) => <path key={i} d={p.d} />)}
+          </g>
+          {HOLE_PETALS.map((p, i) => (
+            <path key={i} d={p.d} fill={p.lit ? FX_INK.cream : '#a5865f'} stroke={poster.ink} strokeWidth="0.8" strokeLinejoin="round" />
+          ))}
+        </g>
+        {/* The hole: its far wall is the card's own thickness, lit from above;
+            the near lip catches a line of light. */}
+        <circle cx="16" cy="16" r="6.4" fill="#0b0908" stroke={poster.ink} strokeWidth="0.8" />
+        <path d="M 9.9 14.2 A 6.4 6.4 0 0 1 22.1 14.2 A 8 5.2 0 0 0 9.9 14.2 Z" fill="url(#fx-hole-wall)" />
+        <path d="M 11.2 19.6 A 6.2 6.2 0 0 0 20.8 19.6" stroke="rgba(255, 255, 255, 0.7)" strokeWidth="1.1" fill="none" strokeLinecap="round" />
+      </svg>
+    </motion.div>
   );
 }
 
@@ -179,7 +216,7 @@ export function GunBurst({ rect, amount, at, hold, seed, from, ownerInk = FX_INK
   const rng = seeded(seed);
   const holes = clamp(1 + Math.ceil(amount / 2), 2, 5);
   const pts = scatterInRect(rect, holes, rng);
-  const holeSize = clamp(rect.width * 0.09, 9, 18);
+  const holeSize = clamp(rect.width * 0.15, 14, 30);
   const dir = from ? angleOf(from, center(rect)) : Math.PI / 2;
   const gap = 50;
   const travel = FX_TIMING.volleyLead - 2 * gap;
@@ -200,7 +237,7 @@ export function GunBurst({ rect, amount, at, hold, seed, from, ownerInk = FX_INK
       <Fixed rect={rect} clip z={z}>
         <Wash color={FX_INK.bullet} peak={0.55} at={at} dur={hold * 0.8} radial origin={`${pts[0].x.toFixed(0)}px ${pts[0].y.toFixed(0)}px`} holdFrac={0.4} />
         <Sheen angle={dir} reach={Math.max(rect.width, rect.height)} at={at} />
-        {pts.map((p, i) => <BulletHole key={i} x={p.x} y={p.y} size={holeSize} at={at + i * 65} hold={Math.max(400, hold - i * 65)} />)}
+        {pts.map((p, i) => <BulletHole key={i} x={p.x} y={p.y} size={holeSize} at={at + i * 65} hold={Math.max(400, hold - i * 65)} turn={Math.round(rng() * 360)} />)}
       </Fixed>
     </>
   );
@@ -239,39 +276,41 @@ export function VolleyShot({ from, to, ink, seed, at, z = 80 }: {
 function SpiritBurst({ rect, at, hold, seed, accent, big = false, z = 80 }: {
   rect: Rect; at: number; hold: number; seed: number; accent?: string; big?: boolean; z?: number;
 }) {
+  const calm = useFxCalm();
   const ink = accent ?? FX_INK.spirit;
   const runeSize = clamp(rect.width * (big ? 0.5 : 0.42), 34, 92);
+  // The burst itself is the stage's: the ball of the ink and its hoops, the
+  // dome rolling off the card, the column of light, the embers.
   useStage((s) => s.at(at, (stage) => stage.add(spiritBurst({ at: center(rect), r: rect.width / 2, ink, seed, big, density: stage.density }))));
   return (
     <>
       <Fixed rect={rect} clip z={z}>
+        {/* Light off the burst on the print: the ink pooled round it, then a
+            white heart that is gone in a blink. */}
         <Wash color={ink} peak={0.6} at={at} dur={hold * 0.8} radial holdFrac={0.4} />
-        <Wash color={FX_INK.cream} peak={0.45} at={at} dur={200} radial />
-        {[0, 90, 180].map((d, i) => (
-          <Ring key={i} size={rect.width * 0.5} color={i === 1 ? FX_INK.cream : ink} at={at + d} dur={560} from={0.2} to={big ? 3 : 2.4} width={2.5} peak={0.85} />
-        ))}
+        <Wash color={FX_INK.cream} peak={0.5} at={at} dur={220} radial />
       </Fixed>
-      {/* The rune swings up out of the card and hangs over it, its shadow
-          left behind on the print. */}
-      <Fixed rect={rect} z={z + 3}>
-        <motion.div
-          initial={{ scale: 0.3, opacity: 0, rotateY: -86, y: 0 }}
-          animate={{ scale: [0.3, 1.28, 1.12, 1.12, 1.3], opacity: [0, 1, 1, 1, 0], rotateY: [-86, 14, 0, 0, 0], y: [0, -8, -6, -6, -14] }}
-          transition={{ duration: sec(Math.min(hold, 860)), delay: sec(at), times: [0, 0.2, 0.3, 0.75, 1], ease: EASE_OUT }}
-          style={{
-            position: 'absolute', left: '50%', top: '50%', width: runeSize, height: runeSize,
-            marginLeft: -runeSize / 2, marginTop: -runeSize / 2,
-            transformPerspective: 480,
-            filter: 'drop-shadow(0 12px 5px rgba(0, 0, 0, 0.45))',
-          }}
-        >
-          <svg viewBox="0 0 16 16" width="100%" height="100%">
-            <path d="M8 1 C 11 4, 12 7, 8 13 C 4 7, 5 4, 8 1 Z" fill={ink} stroke={poster.ink} strokeWidth="0.6" />
-            <path d="M8 2.6 C 9.6 4.6, 10.2 6.6, 8.6 10 C 9 7, 8.8 4.6, 8 2.6 Z" fill="rgba(255, 255, 255, 0.28)" />
-            <circle cx="8" cy="9" r="1.5" fill={FX_INK.cream} />
-          </svg>
-        </motion.div>
-      </Fixed>
+      {/* Under calm motion nothing flies, so the rune stands in for the burst. */}
+      {calm && (
+        <Fixed rect={rect} z={z + 3}>
+          <motion.div
+            initial={{ scale: 0.6, opacity: 0 }}
+            animate={{ scale: [0.6, 1.12, 1.12, 1.12], opacity: [0, 1, 1, 0] }}
+            transition={{ duration: sec(Math.min(hold, 860)), delay: sec(at), times: [0, 0.2, 0.75, 1], ease: EASE_OUT }}
+            style={{
+              position: 'absolute', left: '50%', top: '50%', width: runeSize, height: runeSize,
+              marginLeft: -runeSize / 2, marginTop: -runeSize / 2,
+              filter: 'drop-shadow(0 6px 4px rgba(0, 0, 0, 0.45))',
+            }}
+          >
+            <svg viewBox="0 0 16 16" width="100%" height="100%">
+              <path d="M8 1 C 11 4, 12 7, 8 13 C 4 7, 5 4, 8 1 Z" fill={ink} stroke={poster.ink} strokeWidth="0.6" />
+              <path d="M8 2.6 C 9.6 4.6, 10.2 6.6, 8.6 10 C 9 7, 8.8 4.6, 8 2.6 Z" fill="rgba(255, 255, 255, 0.28)" />
+              <circle cx="8" cy="9" r="1.5" fill={FX_INK.cream} />
+            </svg>
+          </motion.div>
+        </Fixed>
+      )}
     </>
   );
 }
@@ -425,7 +464,15 @@ function DjinnConverge({ rect, stacks, at, dur, seed, z = 85 }: { rect: Rect; st
   const cy = rect.height / 2;
   const size = clamp(rect.width * 0.17, 18, 34);
   const glow = rect.width * 0.5;
-  useStage((s) => s.at(at, (stage) => stage.add(castCharge({ at: center(rect), r: rect.width * 0.55, ink: amber, seed, dur, heavy: n >= 3, density: stage.density }))));
+  useStage((s) => {
+    const c = center(rect);
+    s.at(at, (stage) => stage.add(castCharge({ at: c, r: rect.width * 0.55, ink: amber, seed, dur, heavy: n >= 3, density: stage.density })));
+    // The detonation itself — an amber dome off the card and a wide hoop along the table.
+    s.at(at + dur, (stage) => {
+      stage.add(dome({ at: c, r0: rect.width * 0.3, r1: rect.width * (0.9 + 0.12 * n), color: amber, life: 520 }));
+      stage.add(ring({ at: c, r0: rect.width * 0.3, r1: rect.width * 1.6, color: amber, width: 5, life: 620 }));
+    });
+  });
   return (
     <Fixed rect={rect} z={z}>
       {Array.from({ length: n }, (_, i) => {
@@ -452,28 +499,24 @@ function DjinnConverge({ rect, stacks, at, dur, seed, z = 85 }: { rect: Rect; st
           borderRadius: '50%', background: `radial-gradient(circle, ${amber}, ${amber}44 55%, transparent 75%)`,
         }}
       />
-      {/* The detonation itself — an amber flash and a wide double ring at impact. */}
-      <Ring size={rect.width * 0.5} color={amber} at={at + dur} dur={620} from={0.2} to={3.2} width={4} peak={1} />
-      <Ring size={rect.width * 0.5} color={FX_INK.spirit} at={at + dur + 90} dur={620} from={0.2} to={2.6} width={3} peak={0.9} />
     </Fixed>
   );
 }
 
-/** Mystic Reverb — dashed rings converge on the card. */
-function EchoRings({ rect, at, dur, z = 85 }: { rect: Rect; at: number; dur: number; z?: number }) {
-  const size = rect.width * 0.7;
-  return (
-    <Fixed rect={rect} z={z}>
-      {[0, 1, 2].map((i) => (
-        <motion.div key={i}
-          initial={{ scale: 1.9, opacity: 0 }}
-          animate={{ scale: [1.9, 0.5], opacity: [0, 0.9, 0.2] }}
-          transition={{ duration: sec(Math.max(120, dur - i * 60)), delay: sec(at + i * 60), ease: 'easeIn' }}
-          style={{ position: 'absolute', left: '50%', top: '50%', width: size, height: size, marginLeft: -size / 2, marginTop: -size / 2, borderRadius: '50%', border: `2.5px dashed ${FX_INK.spirit}` }}
-        />
-      ))}
-    </Fixed>
-  );
+/** Mystic Reverb — dashed hoops drop out of the air onto the card, each
+ *  closing as it comes down. */
+function EchoRings({ rect, at, dur }: { rect: Rect; at: number; dur: number }) {
+  useStage((s) => {
+    for (let i = 0; i < 3; i++) {
+      const life = Math.max(140, dur - i * 60);
+      const z = 150 - i * 20;
+      s.at(at + i * 60, (stage) => stage.add(ring({
+        at: center(rect), r0: rect.width * 0.75, r1: rect.width * 0.26, color: FX_INK.spirit, width: 3,
+        life, z, rise: -z / (life / 1000), dashed: true,
+      })));
+    }
+  });
+  return null;
 }
 
 /** Sleep letters drifting off the card — Naptime's wake, and the Sleep stamp.
@@ -514,6 +557,11 @@ function ExecuteSlash({ rect, at, dur, seed, z = 86 }: { rect: Rect; at: number;
   );
   useStage((s) => {
     const c = center(rect);
+    const cuts = [
+      { a: { x: rect.left - w * 0.1, y: rect.top - h * 0.02 }, b: { x: rect.left + w * 1.1, y: rect.top + h * 1.02 }, color: poster.red },
+      { a: { x: rect.left + w * 1.08, y: rect.top + h * 0.14 }, b: { x: rect.left - w * 0.08, y: rect.top + h * 0.86 }, color: FX_INK.cream },
+    ];
+    cuts.forEach((cut, i) => s.at(at + 40 + i * 110, (stage) => stage.add(wall({ ...cut, alt: FX_INK.cream, h: w * 0.8, life: 420 }))));
     [Math.atan2(h, w), Math.atan2(h * 0.8, -w)].forEach((along, i) => s.at(at + 70 + i * 110, (stage) => {
       stage.add(sparks({ at: c, seed: seed + 41 + i, count: 7, color: i ? FX_INK.cream : poster.red, dir: along, spread: 0.5, speed: [260, 560], lift: [80, 300], density: stage.density }));
       stage.add(chads({ at: c, seed: seed + 51 + i, count: 4, colors: [poster.frame, poster.red], dir: along, spread: 0.8, speed: [120, 300], density: stage.density }));
