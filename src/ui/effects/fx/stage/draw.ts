@@ -1503,10 +1503,12 @@ export function paint(ctx: Ctx, world: World, cam: Camera): void {
       case 'wall': lightWall(ctx, cam, e); break;
       case 'lightning': lightLightning(ctx, cam, e); break;
       case 'sigil': lightSigil(ctx, cam, e); break;
-      case 'hole': lightHole(ctx, cam, e); break;
       case 'web': lightWeb(ctx, e); break;
     }
   }
+  // A black hole last: nothing shows through its core, not even what is
+  // falling into it.
+  for (const e of live) if (e.t === 'hole') lightHole(ctx, cam, e);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
 }

@@ -748,7 +748,9 @@ export function blackHole(o: {
       rot: rng() * TAU, spin: (rng() - 0.5) * 12, flip: rng() * TAU, tumble: 8 + rng() * 8,
       color: grit ? poster.frame : rng() > 0.45 ? o.color : o.hot, alt: grit ? poster.paper : FX_INK.cream,
       life: fall, delay: delay + t0, shape: rng(),
-      orbit: { x: o.at.x, y: o.at.y, w: 4.5 + rng() * 2.5, pull: 3.4 / fall },
+      // Wound in to about a fifth of where it started — the rim — by the
+      // end of its fall, fading as it crosses into the dark.
+      orbit: { x: o.at.x, y: o.at.y, w: 4.5 + rng() * 2.5, pull: 1.6 / fall },
     }));
   }
   return out;

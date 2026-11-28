@@ -155,7 +155,7 @@ describe('what the stage throws for a signature', () => {
     expect(world.ents.filter((e) => e.t === 'decal').length).toBe(8);
   });
 
-  it('a black hole hangs where it is told and swallows: what falls in ends at its heart', () => {
+  it('a black hole hangs where it is told and swallows: what falls in spirals down to it', () => {
     const ents = blackHole({ at, z: 50, r: 25, color: '#ffb347', hot: '#fff1c4', life: 1500, seed: 7 });
     const [hole] = ents.filter((e): e is Hole => e.t === 'hole');
     expect(hole).toMatchObject({ x: at.x, y: at.y, z: 50, r: 25 });
@@ -167,10 +167,11 @@ describe('what the stage throws for a signature', () => {
       expect(Math.hypot(m.x - at.x, m.y - at.y)).toBeGreaterThan(70);
       expect(m.delay + m.life).toBeLessThanOrEqual(hole.life - hole.close + 1e-6);
     }
+    // …down to its rim, at its height, where it goes out.
     const one = matter[0];
-    run([{ ...one, delay: 0 }], 0);
+    const r0 = Math.hypot(one.x - at.x, one.y - at.y);
     const fallen = run([{ ...one, delay: 0 }], one.life - 0.02).ents[0] as Particle;
-    expect(Math.hypot(fallen.x - at.x, fallen.y - at.y)).toBeLessThan(12);
+    expect(Math.hypot(fallen.x - at.x, fallen.y - at.y)).toBeLessThan(r0 * 0.25);
     expect(Math.abs(fallen.z - 50)).toBeLessThan(6);
   });
 
