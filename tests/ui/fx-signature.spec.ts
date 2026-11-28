@@ -1,0 +1,200 @@
+import { describe, it, expect } from 'vitest';
+import type { CastFx, FxEvent, HitFx } from '@/engine/types';
+import { FX_TIMING as T, TAG_INFO } from '@/ui/effects/fx/fxCatalog';
+import { buildFxTimeline } from '@/ui/effects/fx/fxTimeline';
+import { AFTER_BLAST, VORTEX_PULL, signatureLead, signatureOf } from '@/ui/effects/fx/signatures';
+import { castLandings } from '@/ui/effects/fx/signature';
+import { type Bolt, type Decal, type Ent, type Hole, type Particle, type Sigil, type Web, createWorld, step } from '@/ui/effects/fx/stage/sim';
+import {
+  bloodSpray, blackHole, djinnWisps, fireball, flames, frostBurst, lob, sigil, singularity, vortexPop, web,
+} from '@/ui/effects/fx/stage/emitters';
+
+/** Signature moves bring their own look — a bomb lobbed over the table, a
+ *  black hole over the enemy line — and Bleed, Djinn's Mark and Spirit Burn
+ *  theirs. Pin which moves those are, how long they take to land, and what
+ *  the stage throws for them. */
+
+let seq = 0;
+type Ev = FxEvent extends infer E ? (E extends FxEvent ? Omit<E, 'seq'> : never) : never;
+const ev = (e: Ev): FxEvent => ({ ...e, seq: ++seq }) as FxEvent;
+const castOf = (castKind: CastFx['castKind'], cardId: string, iid = 'c'): CastFx => ev({ kind: 'cast', castKind, by: '0', cardId, iid }) as CastFx;
+const at = { x: 400, y: 300 };
+const run = (ents: Ent[], seconds: number, dt = 1 / 60) => {
+  const world = createWorld();
+  world.ents.push(...ents);
+  for (let t = 0; t < seconds; t += dt) step(world, dt);
+  return world;
+};
+const kinds = (ents: Ent[]) => new Set(ents.map((e) => (e.t === 'particle' ? e.kind : e.t)));
+
+describe('which moves are signatures', () => {
+  it('names the bombs and the black hole by the card the cast names', () => {
+    expect(signatureOf(castOf('skill', 'hero_lady_geist'))).toMatchObject({ kind: 'bomb', flavor: 'essence' });
+    expect(signatureOf(castOf('skill', 'hero_kelvin'))).toMatchObject({ kind: 'bomb', flavor: 'frost' });
+    expect(signatureOf(castOf('spell', 'vortex_web'))).toMatchObject({ kind: 'bomb', flavor: 'vortex' });
+    expect(signatureOf(castOf('spell', 'alchemical_fire'))).toMatchObject({ kind: 'bomb', flavor: 'fire' });
+    expect(signatureOf(castOf('ult', 'ult_dynamo'))).toMatchObject({ kind: 'singularity' });
+  });
+
+  it('leaves everything else to its plain look: other casts, an item put on, no cast at all', () => {
+    expect(signatureOf(castOf('skill', 'hero_seven'))).toBeNull();
+    expect(signatureOf(castOf('ult', 'ult_lady_geist'))).toBeNull();
+    expect(signatureOf(castOf('spell', 'cold_front'))).toBeNull();
+    expect(signatureOf(castOf('equip', 'hero_kelvin'))).toBeNull();
+    expect(signatureOf(null)).toBeNull();
+  });
+});
+
+describe('a signature on the timeline', () => {
+  const hit = (iid: string, cast: 'skill' | 'spell' | 'ult', o: Partial<HitFx> = {}) =>
+    ev({ kind: 'hit', iid, amount: 3, type: 'spirit', ko: false, cast, source: { iid: 'c', cardId: 'hero_kelvin', owner: '0' }, ...o });
+
+  it('a bomb lands later than a bolt would: it is lobbed', () => {
+    const tl = buildFxTimeline([castOf('skill', 'hero_kelvin'), hit('t', 'skill')]);
+    expect(tl.impactDelay.t).toBe(T.castLead + signatureLead(signatureOf(castOf('skill', 'hero_kelvin'))));
+    expect(tl.impactDelay.t).toBeGreaterThan(T.castLead);
+  });
+
+  it('a vacuum grenade lands, sucks the air in, and only then does its damage', () => {
+    const tl = buildFxTimeline([castOf('spell', 'vortex_web'), hit('t', 'spell')]);
+    expect(tl.impactDelay.t).toBe(T.cardLead + T.castLead + 300 + VORTEX_PULL);
+  });
+
+  it("a bomb's thrower sees to itself once it has gone off, not while it is in the air", () => {
+    const tl = buildFxTimeline([castOf('skill', 'hero_kelvin'), hit('t', 'skill'), ev({ kind: 'heal', iid: 'c', amount: 3 })]);
+    expect(tl.impactDelay.c).toBe(tl.impactDelay.t + AFTER_BLAST + T.stagger);
+    // A plain cast's self-effects still land as the charge lets go, long before its bolt.
+    const plain = buildFxTimeline([castOf('skill', 'hero_seven'), hit('t', 'skill'), ev({ kind: 'heal', iid: 'c', amount: 3 })]);
+    expect(plain.impactDelay.c).toBe(T.selfLead + T.stagger);
+    expect(plain.impactDelay.c).toBeLessThan(plain.impactDelay.t);
+  });
+
+  it("a black hole's blows wait for it to swallow, then ripple out from the first", () => {
+    const tl = buildFxTimeline([castOf('ult', 'ult_dynamo'), hit('a', 'ult'), hit('b', 'ult'), hit('d', 'ult')]);
+    const first = T.ultLead + T.castLead + signatureLead({ kind: 'singularity', color: '', hot: '' });
+    expect([tl.impactDelay.a, tl.impactDelay.b, tl.impactDelay.d]).toEqual([first, first + T.stagger, first + 2 * T.stagger]);
+    expect(first - T.ultLead).toBeGreaterThan(1500);
+  });
+
+  it("Spirit Burn's blast follows the hit that set it off", () => {
+    const tl = buildFxTimeline([castOf('skill', 'hero_seven'), hit('t', 'skill', { tag: 'spirit_burn', cast: 'proc' }), hit('t', 'skill')]);
+    const [burn, main] = tl.items.filter((i) => i.ev.kind === 'hit');
+    expect(burn.at - main.at).toBe(TAG_INFO.spirit_burn.lead);
+  });
+
+  it("the cast's landings are its own first beat on every other card — not a rider's, not the caster's", () => {
+    const cast = castOf('skill', 'hero_kelvin');
+    const batch = [
+      cast, hit('t', 'skill', { tag: 'spirit_burn', cast: 'proc' }), hit('t', 'skill'),
+      ev({ kind: 'shield', iid: 'u', absorbed: 3, broken: false, type: 'spirit', cast: 'skill' }),
+      ev({ kind: 'heal', iid: 'c', amount: 2 }),
+    ];
+    const tl = buildFxTimeline(batch);
+    const rect = { left: 0, top: 0, width: 100, height: 140 };
+    const rects = new Map([['t', rect], ['u', rect], ['c', rect]]);
+    const landed = castLandings(cast, tl, rects);
+    expect(landed.map((l) => l.iid).sort()).toEqual(['t', 'u']);
+    expect(landed.find((l) => l.iid === 't')!.at).toBe(tl.impactDelay.t);
+  });
+});
+
+describe('what the stage throws for a signature', () => {
+  it('a bomb is lobbed: it climbs high over the table on its way and comes down on its target', () => {
+    const to = { x: 400, y: 100 };
+    const [b] = lob({ from: at, to, color: '#7af1ff', dur: 600, head: 'crystal' }) as Bolt[];
+    expect(b.head).toBe('crystal');
+    const world = run([b], 0.3);
+    const mid = world.ents[0] as Bolt;
+    expect(mid.z).toBeGreaterThan(100);
+    // Height climbs the screen, so a lob straight up it swings out to one side as well.
+    expect(Math.abs(mid.x - at.x)).toBeGreaterThan(15);
+    run([b], 0.32);
+    expect(Math.hypot(b.x - to.x, b.y - to.y)).toBeLessThan(25);
+    expect(b.z).toBeLessThan(30);
+  });
+
+  it('fire climbs as it burns, and cools to smoke rather than falling', () => {
+    const fl = flames({ at, seed: 3, count: 6, color: '#ff5a14', hot: '#ffd04a' }) as Particle[];
+    expect(fl.every((f) => f.kind === 'flame' && f.gravity < 0)).toBe(true);
+    const z0 = fl.map((f) => f.z);
+    run(fl, 0.3);
+    fl.forEach((f, i) => expect(f.z).toBeGreaterThan(z0[i]));
+  });
+
+  it('a fireball is fire, light, debris and smoke, and burns a scorch into the paper', () => {
+    const ents = fireball({ at, r: 60, color: '#ff5a14', hot: '#ffd04a', seed: 9 });
+    expect(kinds(ents)).toEqual(new Set(['flash', 'dome', 'flame', 'ring', 'spark', 'scrap', 'puff', 'decal']));
+    expect((ents.find((e) => e.t === 'decal') as Decal).style).toBe('scorch');
+    expect(ents.filter((e) => e.t === 'particle' && e.kind === 'flame').length).toBeGreaterThan(20);
+    expect(fireball({ at, r: 60, color: '#ff5a14', hot: '#ffd04a', seed: 9, scorch: false }).some((e) => e.t === 'decal')).toBe(false);
+  });
+
+  it('a frost grenade throws ice and mist, and leaves frost on the paper', () => {
+    const ents = frostBurst({ at, r: 60, seed: 4 });
+    expect(kinds(ents)).toEqual(new Set(['flash', 'dome', 'ring', 'shard', 'puff', 'ember', 'decal']));
+    expect((ents.find((e) => e.t === 'decal') as Decal).style).toBe('frost');
+  });
+
+  it('a vacuum grenade draws the air in to its middle, then pops into a web', () => {
+    const ents = vortexPop({ at, r: 60, color: '#a77bff', seed: 5, pull: 260 });
+    const motes = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'ember');
+    expect(motes.every((m) => Math.hypot(m.x - at.x, m.y - at.y) > 60)).toBe(true);
+    const [w] = ents.filter((e): e is Web => e.t === 'web');
+    expect(w.delay).toBeCloseTo(0.26);
+    run(motes, 0.25);
+    for (const m of motes) expect(Math.hypot(m.x - at.x, m.y - at.y)).toBeLessThan(15);
+  });
+
+  it('blood sprays out of a wound and splashes where it lands', () => {
+    const ents = bloodSpray({ at, seed: 2, count: 8, dir: -Math.PI / 2 });
+    const drops = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'drop');
+    expect(drops).toHaveLength(8);
+    // Into a cone up the table.
+    expect(drops.every((d) => d.vy < 0)).toBe(true);
+    const world = run(ents, 1.4);
+    expect(world.ents.filter((e) => e.t === 'decal').length).toBe(8);
+  });
+
+  it('a black hole hangs where it is told and swallows: what falls in ends at its heart', () => {
+    const ents = blackHole({ at, z: 50, r: 25, color: '#ffb347', hot: '#fff1c4', life: 1500, seed: 7 });
+    const [hole] = ents.filter((e): e is Hole => e.t === 'hole');
+    expect(hole).toMatchObject({ x: at.x, y: at.y, z: 50, r: 25 });
+    expect(hole.life).toBeCloseTo(1.5);
+    const matter = ents.filter((e): e is Particle => e.t === 'particle');
+    expect(matter.length).toBeGreaterThan(20);
+    // Every bit of it starts well out from the hole and has fallen in before it collapses.
+    for (const m of matter) {
+      expect(Math.hypot(m.x - at.x, m.y - at.y)).toBeGreaterThan(70);
+      expect(m.delay + m.life).toBeLessThanOrEqual(hole.life - hole.close + 1e-6);
+    }
+    const one = matter[0];
+    run([{ ...one, delay: 0 }], 0);
+    const fallen = run([{ ...one, delay: 0 }], one.life - 0.02).ents[0] as Particle;
+    expect(Math.hypot(fallen.x - at.x, fallen.y - at.y)).toBeLessThan(12);
+    expect(Math.abs(fallen.z - 50)).toBeLessThan(6);
+  });
+
+  it('a singularity lets go in one blast as it collapses', () => {
+    const ents = singularity({ at, z: 50, r: 25, color: '#ffb347', hot: '#fff1c4', life: 1500, seed: 7 });
+    const blast = ents.filter((e) => e.t === 'flash' || e.t === 'dome' || e.t === 'ring');
+    expect(blast.length).toBeGreaterThanOrEqual(4);
+    for (const b of blast) expect(b.delay).toBeGreaterThan(1.4);
+    // The sparks are thrown from the hole, in the air, not off the paper.
+    const sparks = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'spark');
+    expect(sparks.every((s) => s.z > 40)).toBe(true);
+  });
+
+  it("Djinn's Mark: a ring of runes, and a flame per stack that spirals into the card", () => {
+    const [s] = sigil({ at, r: 70, color: '#e6a861', seed: 1, life: 900, z: 70 }) as Sigil[];
+    expect(s).toMatchObject({ t: 'sigil', x: at.x, y: at.y, z: 70, r: 70 });
+    const wisps = djinnWisps({ at, r: 90, count: 3, color: '#ff9a3c', hot: '#ffd27a', seed: 2, dur: 460 }) as Particle[];
+    expect(wisps).toHaveLength(12);
+    run(wisps, 0.44);
+    for (const w of wisps) if (w.age > 0.4) expect(Math.hypot(w.x - at.x, w.y - at.y)).toBeLessThan(30);
+  });
+
+  it('a web is strung from its middle', () => {
+    const [w] = web({ at, r: 80, color: '#a77bff', seed: 3, strands: 7 }) as Web[];
+    expect(w).toMatchObject({ t: 'web', x: at.x, y: at.y, r: 80, strands: 7 });
+  });
+});

@@ -43,7 +43,7 @@ describe('fx impulse bus', () => {
 });
 
 describe('kick shapes', () => {
-  const kinds: FxImpulse['kind'][] = ['hit', 'ko', 'heal', 'shield', 'fire', 'cast', 'wave', 'slam'];
+  const kinds: FxImpulse['kind'][] = ['hit', 'ko', 'heal', 'shield', 'fire', 'cast', 'wave', 'slam', 'pull'];
 
   it('every track starts and ends at rest, with matching lengths', () => {
     for (const kind of kinds) {
@@ -141,6 +141,19 @@ describe('kick shapes', () => {
     const far = kickFor({ kind: 'wave', angle: 0, strength: 0.3 }).keyframes;
     expect(Math.max(...near.scale)).toBeGreaterThan(Math.max(...far.scale));
     expect(Math.min(...kickFor({ kind: 'slam', strength: 1 }).keyframes.scale)).toBeLessThan(1);
+  });
+
+  it('a card dragged toward a black hole strains along the pull for as long as it is told, then drops back past rest', () => {
+    const toward = 0;   // the hole is to the card's right
+    const { keyframes: k, duration } = kickFor({ kind: 'pull', angle: toward, strength: 1, duration: 1.4 });
+    expect(duration).toBe(1.4);
+    expect(Math.max(...k.x)).toBeGreaterThan(18);
+    // Its deepest point is just before it is let go, and the let-go overshoots.
+    const deepest = k.x.indexOf(Math.max(...k.x));
+    expect(deepest).toBe(k.x.length - 3);
+    expect(k.x.at(-2)).toBeLessThan(0);
+    // Its near edge (the right one) comes up toward the hole the whole time.
+    for (const v of k.rotateY.slice(1, -2)) expect(v).toBeLessThan(0);
   });
 
   it('a kick can start from wherever the tile already is', () => {

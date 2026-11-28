@@ -94,7 +94,7 @@ export const GROUPS: Group[] = [
     blurb: 'The caster flares in its identity colour with its ability on a plate, a bolt flies to the target, and the impact lands with the stat change.',
     demos: [
       { label: 'Kelvin · Frost Grenade → Abrams', events: [cast('skill', '0', 'hero_kelvin', 'y0', 'r0'), hit('r0', 3, 'spirit', { source: 'y0' }), heal('y0', 3)] },
-      { label: 'Lady Geist · Life Drain → Abrams', events: [cast('skill', '0', 'hero_lady_geist', 'y2', 'r0'), hit('r0', 3, 'spirit', { source: 'y2', tag: 'life_drain' }), heal('y2', 1, { tag: 'lifesteal', from: 'r0', source: 'y2' })] },
+      { label: 'Lady Geist · Essence Bomb → Abrams', events: [cast('skill', '0', 'hero_lady_geist', 'y2', 'r0'), hit('r0', 5, 'spirit', { source: 'y2' })] },
       { label: 'Seven · Static Charge → Kelvin', events: [cast('skill', '1', 'hero_seven', 'r2', 'y0'), hit('y0', 1, 'spirit', { source: 'r2' }), status('y0', 'charged', 1, 2, true)] },
       { label: 'Buff skill → ally (Shield + Bullet Resist)', events: [cast('skill', '0', 'hero_kelvin', 'y0', 'y1'), status('y1', 'shield', 2, 999, false), status('y1', 'bullet_resist', 2, 2, false)] },
       { label: 'Self skill (Shield 3 on caster)', events: [cast('skill', '1', 'hero_abrams', 'r0', 'r0'), status('r0', 'shield', 3, 999, false)] },
@@ -127,6 +127,36 @@ export const GROUPS: Group[] = [
       ] },
       { label: 'Ult · Assassinate → Abrams', events: [cast('ult', '0', 'ult_vindicta', undefined, 'r0'), hit('r0', 5, 'spirit', { cast: 'ult' })] },
       { label: 'Equip · Titanic Magazine → Kelvin', events: [cast('equip', '0', 'titanic_magazine', 'y0', 'y0')] },
+    ],
+  },
+  {
+    id: 'signature', short: 'Signature',
+    title: 'Signature moves',
+    blurb: "The moves that bring their own look. A bomb is lobbed high over the table and goes off where it lands — a fireball of essence, a frost grenade, a vacuum grenade that pops into a web, a flask of fire at every enemy. Singularity opens a black hole over the enemy line that drags their cards toward it before it collapses. Bleed tears wounds that beat out blood; Djinn's Mark rings the card in runes and goes up in amber fire; Spirit Burn sets off a second blast.",
+    demos: [
+      { label: 'Essence Bomb (Lady Geist → Abrams)', events: [cast('skill', '0', 'hero_lady_geist', 'y2', 'r0'), hit('r0', 6, 'spirit', { source: 'y2' })] },
+      { label: 'Frost Grenade (Kelvin → Abrams, heals Kelvin)', events: [cast('skill', '0', 'hero_kelvin', 'y0', 'r0'), hit('r0', 4, 'spirit', { source: 'y0' }), heal('y0', 4)] },
+      { label: 'Vortex Web — Haze pulled in and Rooted', events: [cast('spell', '0', 'vortex_web', 'y0', 'r1'), hit('r1', 4, 'spirit', { source: 'y0', cast: 'spell' }), status('r1', 'rooted', 1, 1, true)] },
+      { label: 'Alchemical Fire — a flask at every enemy', events: [
+        cast('spell', '0', 'alchemical_fire', 'y0'),
+        hit('r0', 2, 'spirit', { source: 'y0', cast: 'spell' }), hit('r1', 2, 'spirit', { source: 'y0', cast: 'spell' }), hit('r2', 2, 'spirit', { source: 'y0', cast: 'spell' }),
+        status('r0', 'bullet_resist_down', 2, 2, true), status('r1', 'bullet_resist_down', 2, 2, true), status('r2', 'bullet_resist_down', 2, 2, true),
+      ] },
+      { label: 'Singularity — a black hole over the enemy line', events: [
+        cast('ult', '0', 'ult_dynamo', 'y0'),
+        status('r0', 'stun', 1, 1, true), status('r1', 'stun', 1, 1, true), status('r2', 'stun', 1, 1, true),
+        hit('r0', 4, 'spirit', { source: 'y0', cast: 'ult' }), hit('r1', 4, 'spirit', { source: 'y0', cast: 'ult' }), hit('r2', 4, 'spirit', { source: 'y0', cast: 'ult' }),
+      ] },
+      { label: 'Spirit Burn — the bomb sets off a second blast', events: [
+        cast('skill', '0', 'hero_lady_geist', 'y2', 'r0'),
+        hit('r0', 3, 'spirit', { source: 'y2', tag: 'spirit_burn', cast: 'proc' }),
+        status('r0', 'bleed', 2, 2, true), status('r0', 'healing_boost_down', 1, 2, true),
+        hit('r0', 6, 'spirit', { source: 'y2' }),
+      ] },
+      { label: "Djinn's Mark ×3 detonates (Mirage → Abrams)", events: [status('r0', 'djinns_mark', 3, 3, true), hit('r0', 10, 'spirit', { source: 'y1', tag: 'djinns_mark', stacks: 3, cast: 'proc' })] },
+      { label: "Djinn's Mark added (×2 on Haze)", events: [status('r1', 'djinns_mark', 2, 3, true)] },
+      { label: 'Bleed tick ×4 (Abrams)', events: [hit('r0', 4, 'pure', { tag: 'bleed' })] },
+      { label: 'Serrated Knives — Bleed applied (Abrams)', events: [cast('skill', '0', 'hero_shiv', 'y0', 'r0'), hit('r0', 2, 'spirit', { source: 'y0' }), status('r0', 'bleed', 1, 1, true)] },
     ],
   },
   {

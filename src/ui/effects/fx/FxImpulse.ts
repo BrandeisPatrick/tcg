@@ -19,7 +19,8 @@ export type FxImpulseKind =
   | 'fire'    // this card is shooting: it kicks back with every round
   | 'cast'    // gathering power: lift off the table, hang, slap down
   | 'wave'    // a shockwave passing underneath
-  | 'slam';   // something stamped onto the card
+  | 'slam'    // something stamped onto the card
+  | 'pull';   // dragged toward something (a black hole): it strains along `angle` for `duration`, then is let go
 
 export interface FxImpulse {
   kind: FxImpulseKind;
@@ -231,5 +232,23 @@ export function kickFor(impulse: FxImpulse): Kick {
         },
         duration: 0.26,
       };
+    case 'pull': {
+      // Dragged toward the thing: the card slides along the pull in jerks,
+      // its near edge lifting off the paper toward it and the card twisting
+      // as it strains — then it is let go, and drops back past where it lay.
+      const drag = [0, 0.5, 0.42, 0.7, 0.62, 0.88, 1, -0.32, 0];
+      const { x, y } = along(12 + 12 * strength, drag);
+      return {
+        keyframes: {
+          x, y,
+          rotate: [0, -1.2, 1.4, -1.6, 1.7, -1.8, 1.2, 0, 0].map((r) => round(r * strength)),
+          scale: [1, 1.02, 1.015, 1.03, 1.025, 1.04, 1.05, 0.985, 1],
+          ...rock(16 * strength, drag),
+          [LIFT_VAR]: [0, 0.5, 0.45, 0.7, 0.65, 0.85, 1, 0.1, 0],
+        },
+        duration: impulse.duration ?? 1.2,
+        times: [0, 0.16, 0.26, 0.42, 0.52, 0.72, 0.9, 0.96, 1],
+      };
+    }
   }
 }

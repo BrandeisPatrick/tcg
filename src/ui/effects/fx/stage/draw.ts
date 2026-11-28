@@ -17,9 +17,9 @@
 import { poster } from '../../../poster';
 import { seeded } from '../geometry';
 import {
-  type Bolt, type Camera, type Decal, type Dome, type Ent, type Flash, type Lightning, type Orb, type Particle,
-  type Pillar, type Ring, type Tracer, type Wall, type World,
-  project, shadowOf,
+  type Bolt, type Camera, type Decal, type Dome, type Ent, type Flash, type Hole, type Lightning, type Orb, type Particle,
+  type Pillar, type Ring, type Sigil, type Tracer, type Wall, type Web, type World,
+  particle, project, shadowOf,
 } from './sim';
 import { type SolidKind, type Tone, attitude, facets, solidFor } from './solid';
 
@@ -295,6 +295,40 @@ function billow(color: string): HTMLCanvasElement {
   });
 }
 
+/** A lick of fire, as a body of colour rather than light: a lobe of `color`,
+ *  lighter at its heart and darker toward its edge, broken up inside by
+ *  brighter tongues and darker pockets so that it reads as flame and not as
+ *  a ball. Fire on the cream sheet has to be painted on it — light added to
+ *  cream only burns out to white. */
+function flameBody(color: string): HTMLCanvasElement {
+  return sprite(`flame|${color}`, 96, (g, s) => {
+    const h = s / 2;
+    const grad = g.createRadialGradient(h, h * 1.1, 0, h, h, h);
+    grad.addColorStop(0, withAlpha(tint(color, 0.35), 0.95));
+    grad.addColorStop(0.42, withAlpha(color, 0.85));
+    grad.addColorStop(0.72, withAlpha(tint(color, -0.3), 0.36));
+    grad.addColorStop(1, withAlpha(color, 0));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, s, s);
+    const rng = seeded(4111);
+    g.globalCompositeOperation = 'source-atop';
+    for (let i = 0; i < 18; i++) {
+      const ang = rng() * TAU;
+      const d = h * rng() * 0.7;
+      const r = h * (0.12 + rng() * 0.24);
+      const x = h + Math.cos(ang) * d;
+      const y = h + Math.sin(ang) * d * 1.1;
+      const dark = i % 3 === 0;
+      const c = dark ? tint(color, -0.5) : tint(color, 0.55);
+      const knot = g.createRadialGradient(x, y, 0, x, y, r);
+      knot.addColorStop(0, withAlpha(c, dark ? 0.6 : 0.55));
+      knot.addColorStop(1, withAlpha(c, 0));
+      g.fillStyle = knot;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  });
+}
+
 /** How much narrower a column of light is at its foot than at its top. */
 const BEAM_TAPER = 0.6;
 
@@ -353,7 +387,7 @@ const easeOut = (u: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, u)), 3);
 // ---------------------------------------------------------------------------
 
 function shadowParticle(ctx: Ctx, p: Particle): void {
-  if (p.kind === 'puff' || p.kind === 'ember') return;   // smoke and light cast none
+  if (p.kind === 'puff' || p.kind === 'ember' || p.kind === 'flame') return;   // smoke and light cast none
   const a = fade(p) * 0.4 / (1 + p.z / 90);
   if (a < 0.02) return;
   const sh = shadowOf(p.x, p.y, p.z);
@@ -427,7 +461,7 @@ function toneInk(p: Particle, tone: Tone): string {
 
 function drawSolid(ctx: Ctx, cam: Camera, p: Particle, kind: SolidKind, a: number): void {
   const seen = facets(cam, solidFor(kind, p.shape), [p.x, p.y, p.z], p.size, attitude(p.rot, p.flip, p.shape * TAU));
-  const glass = kind === 'shard';
+  const glass = kind === 'shard' || kind === 'crystal';
   for (const f of seen) {
     poly(ctx, f.pts);
     ctx.globalAlpha = glass ? a * 0.86 : a;
@@ -481,8 +515,54 @@ function solidParticle(ctx: Ctx, cam: Camera, p: Particle): void {
       ctx.drawImage(img, pr.x + Math.cos(ang) * d - lr, pr.y + Math.sin(ang) * d * 0.7 - lift - lr, lr * 2, lr * 2);
     }
   } else if (p.kind === 'drop') {
+    // A bead in flight is drawn out along its path: a fast one is a streak
+    // with a round head.
+    const T = 0.03;
+    const back = project(cam, p.x - p.vx * T, p.y - p.vy * T, Math.max(0, p.z - p.vz * T));
+    const dx = pr.x - back.x;
+    const dy = pr.y - back.y;
+    const stretch = 1 + Math.min(1.8, Math.hypot(dx, dy) / Math.max(1, s * 2.2));
     ctx.globalAlpha = a;
-    ctx.drawImage(ball(p.color, p.alt), pr.x - s, pr.y - s, s * 2, s * 2);
+    ctx.save();
+    ctx.translate(pr.x, pr.y);
+    ctx.rotate(Math.atan2(dy, dx));
+    ctx.drawImage(ball(p.color, p.alt), -s * (2 * stretch - 1), -s, s * 2 * stretch, s * 2);
+    ctx.restore();
+  } else if (p.kind === 'flame') {
+    // Its smoke first, darkening in as the fire goes out of it; then the
+    // fire: three licks of its colour round its centre, turning and parting
+    // as it swells (so a ball of them boils), white-hot to begin with.
+    const u = p.age / p.life;
+    const r = s * (1 + u * 1.9);
+    const smoke = Math.min(1, Math.max(0, (u - 0.18) / 0.3)) * Math.pow(1 - u, 0.9) * 0.78;
+    if (smoke > 0.04) {
+      const sr = r * 1.15;
+      ctx.globalAlpha = smoke;
+      ctx.drawImage(billow(tint(p.color, -0.8)), pr.x - sr, pr.y - sr * 1.15 - r * 0.25, sr * 2, sr * 2);
+    }
+    const heat = Math.max(0, 1 - Math.pow(u / 0.72, 1.6));
+    if (heat <= 0.01) return;
+    // White-hot at first, its colour as it swells, darkening as it cools.
+    const hot = Math.max(0, 1 - u / 0.38);
+    const body = flameBody(tint(p.color, -0.55 * Math.min(1, Math.max(0, (u - 0.3) / 0.45))));
+    // Two licks, turning against each other (each is a big fill: a ball of
+    // fire is a few dozen of these, so they are kept to two).
+    const lick = r * (1 + 0.1 * Math.sin(p.age * 38 + p.shape * TAU));
+    for (let i = 0; i < 2; i++) {
+      const ang = p.shape * TAU + i * 2.6 + p.age * (i ? 3 : -2.4);
+      const d = lick * (0.18 + 0.25 * u) * (i ? 1 : 0.3);
+      const lr = lick * (i ? 0.82 : 1.08);
+      ctx.save();
+      ctx.translate(pr.x + Math.cos(ang) * d, pr.y + Math.sin(ang) * d * 0.8 - i * lick * 0.16);
+      ctx.rotate(Math.sin(ang) * 0.45);
+      ctx.globalAlpha = a * heat * (i ? 0.8 : 0.95);
+      ctx.drawImage(body, -lr, -lr * 1.25, lr * 2, lr * 2.5);
+      if (!i && hot > 0.02) {
+        ctx.globalAlpha = a * heat * hot * 0.9;
+        ctx.drawImage(flameBody(p.alt), -lr * 0.62, -lr * 0.85, lr * 1.24, lr * 1.6);
+      }
+      ctx.restore();
+    }
   }
 }
 
@@ -517,6 +597,23 @@ function underLight(ctx: Ctx, cam: Camera, e: Ent): void {
     case 'pillar': {
       const u = e.age / e.life;
       halo(e.color, e.x, e.y, e.r * 3, e.r * 2.5, 0.42 * Math.max(0, 1 - u));
+      return;
+    }
+    case 'sigil': {
+      const c = project(cam, e.x, e.y, e.z);
+      halo(e.color, c.x, c.y, e.r * c.k * 1.35, e.r * c.k * 1.35, 0.42 * sigilShown(e));
+      return;
+    }
+    case 'hole': {
+      // Light falls into it: the table under it and the air round it go dark.
+      const s = holeSize(e);
+      if (s <= 0.02) return;
+      const c = project(cam, e.x, e.y, e.z);
+      const sh = shadowOf(e.x, e.y, e.z);
+      ctx.globalAlpha = 0.5 * Math.min(1, s);
+      dab(ctx, '#000000', sh.x, sh.y, e.r * s * 3.2, e.r * s * 2.6);
+      ctx.globalAlpha = 0.62 * Math.min(1, s);
+      dab(ctx, '#05030a', c.x, c.y, e.r * s * c.k * 4.2);
       return;
     }
   }
@@ -577,6 +674,18 @@ function lightParticle(ctx: Ctx, cam: Camera, p: Particle): void {
       ctx.globalAlpha = a * 0.3 * Math.max(0, 1 - p.age / 0.35);
       if (ctx.globalAlpha > 0.01) put(ctx, glow(p.color), pr.x, pr.y, s * 2.2);
       return;
+    case 'flame': {
+      // What it gives off: a hot heart, and a little light on what is round it.
+      const u = p.age / p.life;
+      const heat = Math.max(0, 1 - Math.pow(u / 0.6, 1.4));
+      if (heat <= 0.01) return;
+      const r = s * (1 + u * 1.9);
+      ctx.globalAlpha = a * heat * 0.16;
+      put(ctx, glow(p.color), pr.x, pr.y, r * 2.4);
+      ctx.globalAlpha = a * heat * heat * 0.4;
+      put(ctx, glow(p.alt), pr.x, pr.y - r * 0.1, r * 0.8);
+      return;
+    }
   }
 }
 
@@ -671,12 +780,47 @@ function lightBolt(ctx: Ctx, cam: Camera, b: Bolt): void {
   const head = pts[n - 1];
   const r = b.size * head.k;
   const light = glow(b.color);
+  // A thing thrown is mostly itself — a little light about it, a spark of
+  // fuse; a bolt of energy is all light.
+  const thing = b.head === 'ball' || b.head === 'crystal';
   // Its light on the table as it passes over.
-  ctx.globalAlpha = 0.34 / (1 + b.z / 140);
+  ctx.globalAlpha = (thing ? 0.18 : 0.34) / (1 + b.z / 140);
   put(ctx, light, b.x, b.y, b.size * 5.5, b.size * 4.4);
+  if (thing) {
+    ctx.globalAlpha = 0.55;
+    put(ctx, light, head.x, head.y, r * 2.6);
+    return;
+  }
+  if (b.head === 'plasma') {
+    const boil = plasma(b.color);
+    ctx.globalAlpha = 0.7;
+    put(ctx, light, head.x, head.y, r * 3.6);
+    for (const [spin, size] of [[7, 1.5], [-9, 1.2]]) {
+      ctx.save();
+      ctx.translate(head.x, head.y);
+      ctx.rotate(b.age * spin);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(boil, -r * size, -r * size, r * size * 2, r * size * 2);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 0.9;
+    put(ctx, light, head.x, head.y, r * 1.2);
+    return;
+  }
   ctx.globalAlpha = 1;
   put(ctx, light, head.x, head.y, r * 4.2);
   put(ctx, light, head.x, head.y, r * 1.8);
+}
+
+/** The body of a thing thrown, tumbling at the head of its flight. */
+function solidBolt(ctx: Ctx, cam: Camera, b: Bolt): void {
+  if (b.age >= b.dur || (b.head !== 'ball' && b.head !== 'crystal')) return;
+  const turn = b.age * (b.spin ?? 12);
+  const body = particle({
+    kind: b.head === 'ball' ? 'casing' : 'shard', x: b.x, y: b.y, z: b.z,
+    size: b.size, rot: turn * 0.6, flip: turn, shape: 0.99, color: b.alt, alt: b.color,
+  });
+  drawSolid(ctx, cam, body, b.head, 1);
 }
 
 function lightTracer(ctx: Ctx, cam: Camera, e: Tracer): void {
@@ -957,12 +1101,283 @@ function lightLightning(ctx: Ctx, cam: Camera, e: Lightning): void {
   for (const b of e.branches) path(b, e.width * 0.5);
 }
 
+/** Stroke the current path as light: a wide soft band of `color`, the
+ *  colour itself, and a thread of white down its middle. */
+function glowStroke(ctx: Ctx, color: string, w: number, a: number): void {
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = a * 0.16;
+  ctx.lineWidth = w * 4.5;
+  ctx.stroke();
+  ctx.globalAlpha = a * 0.62;
+  ctx.lineWidth = w * 1.4;
+  ctx.stroke();
+  ctx.strokeStyle = '#ffffff';
+  ctx.globalAlpha = a * 0.55;
+  ctx.lineWidth = Math.max(0.5, w * 0.45);
+  ctx.stroke();
+}
+
+/** How much of a sigil is showing: it opens out, burns, and goes out. */
+function sigilShown(e: Sigil): number {
+  const u = e.age / e.life;
+  return Math.max(0, Math.min(1, u / 0.1) * Math.min(1, (1 - u) / 0.3));
+}
+
+/** A ring of runes: two circles with glyphs between them and a six-point
+ *  star inside turning the other way, a small circle at its heart. */
+function lightSigil(ctx: Ctx, cam: Camera, e: Sigil): void {
+  const a = sigilShown(e);
+  if (a <= 0.01) return;
+  const c = project(cam, e.x, e.y, e.z);
+  const R = e.r * c.k * (0.6 + 0.4 * easeOut((e.age / e.life) / 0.16));
+  const turn = e.age * e.spin + e.seed * TAU;
+  const w = Math.max(1, R * 0.028);
+  ctx.globalAlpha = a * 0.28;
+  put(ctx, glow(e.color), c.x, c.y, R * 1.3);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, R, 0, TAU);
+  ctx.moveTo(c.x + R * 0.82, c.y);
+  ctx.arc(c.x, c.y, R * 0.82, 0, TAU);
+  glowStroke(ctx, e.color, w * 1.1, a);
+  // The glyphs: bars, chevrons and rings, in a band between the circles.
+  const rng = seeded(Math.floor(e.seed * 1e6) + 3);
+  const N = 14;
+  const r0 = R * 0.86;
+  const r1 = R * 0.96;
+  const h = (r1 - r0) / 2;
+  ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const ang = turn + (i / N) * TAU;
+    const ox = Math.cos(ang), oy = Math.sin(ang);
+    const tx = -oy, ty = ox;
+    const mx = c.x + ox * (r0 + h), my = c.y + oy * (r0 + h);
+    const kind = Math.floor(rng() * 3);
+    if (kind === 0) {
+      ctx.moveTo(c.x + ox * r0, c.y + oy * r0);
+      ctx.lineTo(c.x + ox * r1, c.y + oy * r1);
+    } else if (kind === 1) {
+      ctx.moveTo(mx - tx * h - ox * h, my - ty * h - oy * h);
+      ctx.lineTo(mx + ox * h, my + oy * h);
+      ctx.lineTo(mx + tx * h - ox * h, my + ty * h - oy * h);
+    } else {
+      ctx.moveTo(mx + h * 0.75, my);
+      ctx.arc(mx, my, h * 0.75, 0, TAU);
+    }
+  }
+  glowStroke(ctx, e.alt, w * 0.7, a);
+  // The star — two triangles — and the circle at its heart.
+  ctx.beginPath();
+  const rs = R * 0.79;
+  for (const off of [0, Math.PI / 3]) {
+    for (let k = 0; k <= 3; k++) {
+      const ang = -turn * 1.5 + off + (k / 3) * TAU;
+      const x = c.x + Math.cos(ang) * rs, y = c.y + Math.sin(ang) * rs;
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+  }
+  ctx.moveTo(c.x + R * 0.36, c.y);
+  ctx.arc(c.x, c.y, R * 0.36, 0, TAU);
+  glowStroke(ctx, e.color, w * 0.8, a * 0.85);
+}
+
+/** How big a black hole is now, of its full size: it opens with a lurch past
+ *  it, throbs, and at the end falls in on itself. */
+function holeSize(e: Hole): number {
+  const t = e.age;
+  if (t < e.open) {
+    const v = t / e.open - 1;
+    return 1 + 2.4 * v * v * v + 1.4 * v * v;
+  }
+  const closeAt = e.life - e.close;
+  if (t < closeAt) return 1 + 0.04 * Math.sin(t * 9);
+  const v = Math.min(1, (t - closeAt) / e.close);
+  return 1 - v * v;
+}
+
+/** A black hole. The disk of matter round it is drawn in two halves — the
+ *  far half before the core hides what is behind it, the near half after —
+ *  and the far half's light, bent over the top of the core, is the arc that
+ *  crowns it. A knot or two races round each lane of the disk, brightest on
+ *  the side coming at the viewer. */
+function lightHole(ctx: Ctx, cam: Camera, e: Hole): void {
+  const s = holeSize(e);
+  if (s <= 0.01) return;
+  const c = project(cam, e.x, e.y, e.z);
+  const R = e.r * s * c.k;
+  const a = Math.min(1, s);
+  // The disk's frame: V toward the lens, U across, Y square to both.
+  const vx = cam.cx - e.x, vy = cam.cy - e.y, vz = cam.f - e.z;
+  const vl = Math.hypot(vx, vy, vz) || 1;
+  const V = [vx / vl, vy / vl, vz / vl];
+  const ux0 = 1 - V[0] * V[0], uy0 = -V[0] * V[1], uz0 = -V[0] * V[2];
+  const ul = Math.hypot(ux0, uy0, uz0) || 1;
+  const U = [ux0 / ul, uy0 / ul, uz0 / ul];
+  const Y = [V[1] * U[2] - V[2] * U[1], V[2] * U[0] - V[0] * U[2], V[0] * U[1] - V[1] * U[0]];
+  const roll = -0.24 + (e.seed - 0.5) * 0.2;
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+  const A = [0, 1, 2].map((k) => U[k] * cr + Y[k] * sr);
+  const Y2 = [0, 1, 2].map((k) => -U[k] * sr + Y[k] * cr);
+  // Nearly edge on: the disk's second axis is mostly toward the lens.
+  const tilt = 0.3;
+  const D = [0, 1, 2].map((k) => V[k] * Math.cos(tilt) + Y2[k] * Math.sin(tilt));
+  const on = (th: number, rho: number) => {
+    const cs = Math.cos(th) * rho, sn = Math.sin(th) * rho;
+    return project(cam, e.x + A[0] * cs + D[0] * sn, e.y + A[1] * cs + D[1] * sn, Math.max(0, e.z + A[2] * cs + D[2] * sn));
+  };
+  const BANDS = 6;
+  const disk = (near: boolean) => {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let b = 0; b < BANDS; b++) {
+      const f = b / (BANDS - 1);
+      const rho = e.r * s * (1.5 + f * 2.1);
+      const col = b < 2 ? e.alt : e.color;
+      const w = Math.max(1, e.r * s * c.k * (0.2 - f * 0.09));
+      const th0 = near ? 0 : Math.PI;
+      ctx.beginPath();
+      for (let k = 0; k <= 24; k++) {
+        const p = on(th0 + (k / 24) * Math.PI, rho);
+        if (k === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      }
+      glowStroke(ctx, col, w, a * (1 - f * 0.55) * (near ? 1 : 0.7));
+      // The knots: inner lanes run faster.
+      const speed = 5 * Math.pow(1.5 / (1.5 + f * 2.1), 1.5);
+      for (let q = 0; q < 2; q++) {
+        const th = (((e.seed * 7 + b * 1.3 + q * Math.PI + e.age * speed) % TAU) + TAU) % TAU;
+        if ((th < Math.PI) !== near) continue;
+        ctx.beginPath();
+        for (let k = 0; k <= 5; k++) {
+          const p = on(th - k * 0.09, rho);
+          if (k === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        }
+        glowStroke(ctx, e.alt, w * 1.3, a * (0.55 + 0.45 * Math.cos(th)));
+      }
+    }
+  };
+  ctx.globalAlpha = a * 0.24;
+  put(ctx, glow(e.color), c.x, c.y, R * 4.4, R * 3.4);
+  disk(false);
+  // The core: no light comes out of it.
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 0.95;
+  dab(ctx, '#000000', c.x, c.y, R * 1.55);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#030206';
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, R, 0, TAU);
+  ctx.fill();
+  ctx.globalCompositeOperation = 'lighter';
+  // The ring of light hugging it, and the far disk bent over its top and
+  // (fainter) under its foot.
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, R * 1.05, 0, TAU);
+  glowStroke(ctx, e.alt, Math.max(1, R * 0.06), a);
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y, R * 1.6, R * 1.38, roll * 0.6, Math.PI * 1.04, Math.PI * 1.96);
+  glowStroke(ctx, e.color, Math.max(1, R * 0.1), a * 0.6);
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y, R * 1.4, R * 1.2, roll * 0.6, Math.PI * 0.12, Math.PI * 0.88);
+  glowStroke(ctx, e.color, Math.max(1, R * 0.06), a * 0.3);
+  disk(true);
+}
+
+/** A web of light on the table: strands shot out from its middle, then the
+ *  threads strung between them, sagging toward it. */
+function lightWeb(ctx: Ctx, e: Web): void {
+  const u = e.age / e.life;
+  const shoot = easeOut(u / 0.18);
+  const a = Math.max(0, Math.min(1, (1 - u) / 0.45));
+  if (a <= 0.01) return;
+  const rng = seeded(Math.floor(e.seed * 1e6) + 5);
+  const lanes = Array.from({ length: e.strands }, (_, i) => {
+    const ang = (i / e.strands) * TAU + (rng() - 0.5) * 0.35;
+    return { cx: Math.cos(ang), cy: Math.sin(ang), len: e.r * (0.8 + rng() * 0.35) };
+  });
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const l of lanes) {
+    ctx.moveTo(e.x, e.y);
+    ctx.lineTo(e.x + l.cx * l.len * shoot, e.y + l.cy * l.len * shoot);
+  }
+  glowStroke(ctx, e.color, 1.7, a);
+  ctx.beginPath();
+  for (const f of [0.26, 0.46, 0.66, 0.86]) {
+    if (shoot < f + 0.08) continue;
+    for (let i = 0; i < lanes.length; i++) {
+      const p = lanes[i];
+      const q = lanes[(i + 1) % lanes.length];
+      const x0 = e.x + p.cx * p.len * f, y0 = e.y + p.cy * p.len * f;
+      const x1 = e.x + q.cx * q.len * f, y1 = e.y + q.cy * q.len * f;
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(e.x + ((x0 + x1) / 2 - e.x) * 0.8, e.y + ((y0 + y1) / 2 - e.y) * 0.8, x1, y1);
+    }
+  }
+  glowStroke(ctx, e.color, 1.1, a * 0.9);
+  ctx.globalAlpha = a * 0.7;
+  put(ctx, glow(e.color), e.x, e.y, 16);
+}
+
 function drawDecal(ctx: Ctx, e: Decal): void {
   const grow = Math.min(1, e.age / 0.07);
   const half = e.life * 0.5;
   const a = e.age > half ? 1 - (e.age - half) / half : 1;
   const r = e.r * (0.5 + 0.5 * grow);
   const rng = seeded(Math.floor(e.seed * 1e9) + 1);
+  if (e.style === 'scorch') {
+    // Burnt into the paper: a soft dark blot, and streaks of soot thrown
+    // out from it by the blast.
+    ctx.globalAlpha = a;
+    dab(ctx, e.color, e.x, e.y, r * 1.1, r * 0.95);
+    ctx.fillStyle = e.color;
+    ctx.globalAlpha = a * 0.6;
+    ctx.beginPath();
+    for (let i = 0; i < 11; i++) {
+      const ang = (i / 11) * TAU + rng() * 0.4;
+      const len = r * (1.05 + rng() * 0.75);
+      const wid = 0.08 + rng() * 0.07;
+      ctx.moveTo(e.x + Math.cos(ang - wid) * r * 0.45, e.y + Math.sin(ang - wid) * r * 0.45);
+      ctx.lineTo(e.x + Math.cos(ang) * len, e.y + Math.sin(ang) * len);
+      ctx.lineTo(e.x + Math.cos(ang + wid) * r * 0.45, e.y + Math.sin(ang + wid) * r * 0.45);
+      ctx.closePath();
+    }
+    ctx.fill();
+    return;
+  }
+  if (e.style === 'frost') {
+    // Frost creeping out over the paper: needles of ice with side shoots,
+    // over a pale bloom, spreading for the first part of its life.
+    const spread = easeOut(Math.min(1, e.age / 0.35));
+    ctx.globalAlpha = a * 0.4;
+    dab(ctx, e.color, e.x, e.y, r * spread * 1.1);
+    ctx.strokeStyle = e.color;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 1.6;
+    ctx.globalAlpha = a * 0.85;
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * TAU + (rng() - 0.5) * 0.3;
+      const len = r * (0.55 + rng() * 0.6) * spread;
+      const cx = Math.cos(ang), cy = Math.sin(ang);
+      ctx.moveTo(e.x + cx * r * 0.12, e.y + cy * r * 0.12);
+      ctx.lineTo(e.x + cx * len, e.y + cy * len);
+      for (const f of [0.45, 0.7]) {
+        const bx = e.x + cx * len * f, by = e.y + cy * len * f;
+        const shoot = len * 0.22;
+        for (const side of [-0.6, 0.6]) {
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(ang + side) * shoot, by + Math.sin(ang + side) * shoot);
+        }
+      }
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+    return;
+  }
   ctx.globalAlpha = a * 0.85;
   ctx.fillStyle = e.color;
   ctx.beginPath();
@@ -1016,7 +1431,7 @@ export function boundsOf(world: World, cam: Camera): Bounds | null {
   for (const e of world.ents) {
     if (e.delay > 0) continue;
     switch (e.t) {
-      case 'particle': body(e.x, e.y, e.z, e.size * 6 + 44); break;
+      case 'particle': body(e.x, e.y, e.z, e.size * (e.kind === 'flame' ? 9 : 6) + 44); break;
       case 'flash': {
         // The flare across the lens reaches furthest.
         const reach = e.r * Math.max(6.4, 3.4 + e.lance * 2.2) + 12;
@@ -1042,6 +1457,10 @@ export function boundsOf(world: World, cam: Camera): Bounds | null {
         for (const pts of all) for (let i = 0; i < pts.length; i += 3) body(pts[i], pts[i + 1], pts[i + 2], e.width * 6 + 10);
         break;
       }
+      case 'sigil': body(e.x, e.y, e.z, e.r * 1.45 + 12); break;
+      // The disk leans toward the lens, so it is bigger on the screen than on the table.
+      case 'hole': body(e.x, e.y, e.z, e.r * 6 + 20); break;
+      case 'web': take(e.x, e.y, e.r * 1.2 + 24); break;
     }
   }
   return x1 < x0 ? null : { x0, y0, x1, y1 };
@@ -1068,6 +1487,7 @@ export function paint(ctx: Ctx, world: World, cam: Camera): void {
   for (const e of live) underLight(ctx, cam, e);
   bodies.sort((p, q) => nearness(p) - nearness(q));
   for (const p of bodies) solidParticle(ctx, cam, p);
+  for (const e of live) if (e.t === 'bolt' && e.head) solidBolt(ctx, cam, e);
   // The light, added onto itself: where it piles up it burns white.
   ctx.globalCompositeOperation = 'lighter';
   for (const e of live) {
@@ -1082,6 +1502,9 @@ export function paint(ctx: Ctx, world: World, cam: Camera): void {
       case 'pillar': lightPillar(ctx, cam, e); break;
       case 'wall': lightWall(ctx, cam, e); break;
       case 'lightning': lightLightning(ctx, cam, e); break;
+      case 'sigil': lightSigil(ctx, cam, e); break;
+      case 'hole': lightHole(ctx, cam, e); break;
+      case 'web': lightWeb(ctx, e); break;
     }
   }
   ctx.globalCompositeOperation = 'source-over';

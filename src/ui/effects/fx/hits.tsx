@@ -20,10 +20,13 @@
  *           breaks into shards that fly off the table; the K.O. sticker is
  *           slammed down on what is left
  *
- * Tagged hits add their own lead-in before the impact: Djinn's Mark glyphs
- * converge on the target and detonate amber, an Echo's hoops drop onto the
- * card, Naptime's letters float off before the burst, a Killing Blow is two
- * slashes of light, a Ricochet bounces in, Tesla arcs across.
+ * Tagged hits add their own lead-in before the impact: Djinn's Mark rings
+ * the card in runes while its glyphs converge, then goes up in amber fire, an
+ * Echo's hoops drop onto the card, Naptime's letters float off before the
+ * burst, a Killing Blow is two slashes of light, a Ricochet bounces in, Tesla
+ * arcs across. A signature move's own hit (a bomb landing: signature.tsx)
+ * goes off in its own blast instead of the damage type's, and Bleed and
+ * Spirit Burn have theirs.
  */
 import { motion } from 'framer-motion';
 import type { HitFx } from '@/engine/types';
@@ -35,7 +38,9 @@ import { type Pt, type Rect, angleOf, center, clamp, edgePoint, scatterInRect, s
 import { Bolt, EASE_OUT, Fixed, Gunfire, ImpactFlash, LightningArc, Numeral, Sheen, Stamp, Wash, numeralSize, sec } from './primitives';
 import { ShatterPieces, TearHalves } from './shatter';
 import { useStage } from './stage/FxStage';
-import { bleedSpill, castCharge, chads, dome, gunImpact, koBlast, pureTear, ring, slash, sparks, spiritBurst, stampDust, wall } from './stage/emitters';
+import { bleedSpill, chads, gunImpact, koBlast, pureTear, ring, slash, sparks, spiritBurst, stampDust, wall } from './stage/emitters';
+import { BleedGash, BombBlast, DjinnBlast, DjinnSigil, SpiritBurnBlast } from './signature';
+import type { Signature } from './signatures';
 
 const stampSize = (rect: Rect) => clamp(Math.round(rect.width * 0.1), 11, 22);
 
@@ -52,8 +57,13 @@ export function onInk(hex: string): string {
 // The dispatcher — one hit event → its intro, its type family, its stickers.
 // ---------------------------------------------------------------------------
 
-export function HitImpact({ ev, rect, sourceRect, tile, at, hold, ownerInk = FX_INK.gold, index = 0, gunfire = true }: {
+export function HitImpact({ ev, rect, sourceRect, tile, at, hold, ownerInk = FX_INK.gold, index = 0, gunfire = true, signature, crowd = 1 }: {
   ev: HitFx;
+  /** The signature move this hit is the landing of (signatures.ts): a bomb
+   *  goes off here instead of the damage type's burst. */
+  signature?: Signature | null;
+  /** How many cards the signature lands on at once. */
+  crowd?: number;
   rect: Rect;
   sourceRect?: Rect | null;
   /** The struck card's live tile — a kill cuts it into shards. */
@@ -80,6 +90,7 @@ export function HitImpact({ ev, rect, sourceRect, tile, at, hold, ownerInk = FX_
   const travelsItself = tag === 'ricochet' || tag === 'tesla';
   const fs = stampSize(rect);
   const blow = from && sourceRect !== rect ? angleOf(from, center(rect)) : undefined;
+  const bomb = signature?.kind === 'bomb' ? signature : null;
 
   return (
     <>
@@ -98,15 +109,24 @@ export function HitImpact({ ev, rect, sourceRect, tile, at, hold, ownerInk = FX_
       {/* The blink of white a struck card gives, whatever struck it. */}
       {ev.amount > 0 && <ImpactFlash rect={rect} at={at} peak={ev.ko ? 1 : 0.85} />}
 
-      {/* Impact by type */}
-      {ev.type === 'attack' && (
-        <GunBurst rect={rect} amount={ev.amount} at={at} hold={hold} seed={seed} from={muzzle} ownerInk={ownerInk} volley={gunfire && !!muzzle && !travelsItself} />
-      )}
-      {ev.type === 'spirit' && (
-        <SpiritBurst rect={rect} at={at} hold={hold} seed={seed} accent={tag === 'djinns_mark' ? TAG_INFO.djinns_mark.ink : tag === 'life_drain' ? TAG_INFO.life_drain.ink : undefined} big={tag === 'djinns_mark' || tag === 'naptime'} />
-      )}
-      {ev.type === 'pure' && tag === 'bleed' && <BleedDrips rect={rect} amount={ev.amount} at={at} hold={hold} seed={seed} />}
-      {ev.type === 'pure' && tag !== 'bleed' && <PureBurst rect={rect} tile={ev.ko ? null : tile} at={at} hold={hold} seed={seed} />}
+      {/* Impact: a signature's own, a tag's own, or the damage type's. */}
+      {bomb ? <BombBlast sig={bomb} rect={rect} at={at} hold={hold} seed={seed} crowd={crowd} />
+        : tag === 'djinns_mark' ? <DjinnBlast rect={rect} stacks={ev.stacks ?? 3} at={at} hold={hold} seed={seed} />
+          : tag === 'spirit_burn' ? <SpiritBurnBlast rect={rect} at={at} hold={hold} seed={seed} />
+            : (
+              <>
+                {ev.type === 'attack' && (
+                  <GunBurst rect={rect} amount={ev.amount} at={at} hold={hold} seed={seed} from={muzzle} ownerInk={ownerInk} volley={gunfire && !!muzzle && !travelsItself} />
+                )}
+                {ev.type === 'spirit' && (
+                  <SpiritBurst rect={rect} at={at} hold={hold} seed={seed}
+                    accent={signature?.kind === 'singularity' ? signature.color : tag === 'life_drain' ? TAG_INFO.life_drain.ink : undefined}
+                    big={tag === 'naptime' || signature?.kind === 'singularity'} />
+                )}
+                {ev.type === 'pure' && tag === 'bleed' && <BleedDrips rect={rect} amount={ev.amount} at={at} hold={hold} seed={seed} />}
+                {ev.type === 'pure' && tag !== 'bleed' && <PureBurst rect={rect} tile={ev.ko ? null : tile} at={at} hold={hold} seed={seed} />}
+              </>
+            )}
 
       {/* Sticker for the tagged effects that earn one */}
       {info && STAMPED_TAGS.has(tag!) && (
@@ -138,7 +158,7 @@ export function HitImpact({ ev, rect, sourceRect, tile, at, hold, ownerInk = FX_
   );
 }
 
-const STAMPED_TAGS = new Set<string>(['djinns_mark', 'reverb', 'naptime', 'execute', 'bleed', 'life_drain', 'combo', 'ricochet', 'tesla']);
+const STAMPED_TAGS = new Set<string>(['djinns_mark', 'reverb', 'naptime', 'execute', 'bleed', 'life_drain', 'combo', 'ricochet', 'tesla', 'spirit_burn']);
 
 // ---------------------------------------------------------------------------
 // Bullet — gunfire.
@@ -376,11 +396,14 @@ function PureBurst({ rect, tile, at, hold, seed, z = 80 }: {
 function BleedDrips({ rect, amount, at, hold, seed, z = 80 }: { rect: Rect; amount: number; at: number; hold: number; seed: number; z?: number }) {
   const rng = seeded(seed);
   const n = clamp(1 + amount, 2, 5);
-  // What runs down the print drips off its lower edge onto the paper.
-  useStage((s) => s.at(at + 220, (stage) => stage.add(bleedSpill({
+  // Torn open, it beats out blood (BleedGash); what runs down the print
+  // drips off its lower edge onto the paper.
+  useStage((s) => s.at(at + 420, (stage) => stage.add(bleedSpill({
     at: { x: rect.left + rect.width / 2, y: rect.top + rect.height - 6 }, width: rect.width * 0.7, seed, count: n + 2, density: stage.density,
   }))));
   return (
+    <>
+    <BleedGash rect={rect} at={at} hold={hold} seed={seed + 3} cuts={amount >= 3 ? 3 : 2} power={clamp(0.7 + amount * 0.1, 0.8, 1.2)} />
     <Fixed rect={rect} clip z={z}>
       <Wash color={poster.redDeep} peak={0.4} at={at} dur={hold * 0.9} />
       {Array.from({ length: n }, (_, i) => {
@@ -404,6 +427,7 @@ function BleedDrips({ rect, amount, at, hold, seed, z = 80 }: { rect: Rect; amou
         );
       })}
     </Fixed>
+    </>
   );
 }
 
@@ -473,16 +497,10 @@ function DjinnConverge({ rect, stacks, at, dur, seed, z = 85 }: { rect: Rect; st
   const cy = rect.height / 2;
   const size = clamp(rect.width * 0.17, 18, 34);
   const glow = rect.width * 0.5;
-  useStage((s) => {
-    const c = center(rect);
-    s.at(at, (stage) => stage.add(castCharge({ at: c, r: rect.width * 0.55, ink: amber, seed, dur, heavy: n >= 3, density: stage.density })));
-    // The detonation itself — an amber dome off the card and a wide hoop along the table.
-    s.at(at + dur, (stage) => {
-      stage.add(dome({ at: c, r0: rect.width * 0.3, r1: rect.width * (0.9 + 0.12 * n), color: amber, life: 520 }));
-      stage.add(ring({ at: c, r0: rect.width * 0.3, r1: rect.width * 1.6, color: amber, width: 5, life: 620 }));
-    });
-  });
   return (
+    <>
+    {/* The runes and the flames of the marks, on the stage. */}
+    <DjinnSigil rect={rect} stacks={n} at={at} dur={dur} seed={seed} />
     <Fixed rect={rect} z={z}>
       {Array.from({ length: n }, (_, i) => {
         const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
@@ -509,6 +527,7 @@ function DjinnConverge({ rect, stacks, at, dur, seed, z = 85 }: { rect: Rect; st
         }}
       />
     </Fixed>
+    </>
   );
 }
 

@@ -22,6 +22,7 @@ import { useFxCalm } from './FxMotionContext';
 import { type Rect, center, clamp, seeded } from './geometry';
 import { EASE_OUT, Fixed, LightningArc, Numeral, Plate, Ring, Stamp, Wash, numeralSize, sec } from './primitives';
 import { SleepLetters, onInk } from './hits';
+import { BleedGash, DjinnMarkFlare } from './signature';
 import { useStage } from './stage/FxStage';
 import { castCharge, castRelease, embers, goldBurst, healRise, helix, puffs, ring, shieldSkid } from './stage/emitters';
 
@@ -413,6 +414,8 @@ export function StatusStamp({ rect, ev, at, hold, index = 0 }: { rect: Rect; ev:
         {id === 'rabbit' && <RabbitPoof rect={rect} at={at} seed={ev.seq} />}
         {id === 'last_stand' && <ChargeRise rect={rect} at={at} hold={hold} seed={ev.seq} />}
       </Fixed>
+      {id === 'bleed' && <BleedGash rect={rect} at={at} hold={hold} seed={ev.seq} cuts={1} power={0.75} />}
+      {id === 'djinns_mark' && <DjinnMarkFlare rect={rect} at={at} seed={ev.seq} />}
       <Fixed rect={rect} z={86}>
         {id === 'stun' && <StunStars rect={rect} at={at} hold={hold} />}
         {id === 'sleep' && <SleepLetters rect={rect} at={at} dur={hold} ink={TAG_INFO.naptime.ink} z={86} />}

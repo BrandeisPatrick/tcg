@@ -120,11 +120,19 @@ hands both to:
   hoops, dimmer where a hoop passes the far side), a **dome** (a bubble of
   force: the envelope of its level circles, bright at the limb), a **pillar**
   (a column of light), a **wall** (a curtain of light standing on a line,
-  tallest in its middle) and **lightning** (a jagged path through the air that
-  forks) — and the recipes built from them. FX components stay declarative:
+  tallest in its middle), **lightning** (a jagged path through the air that
+  forks), a **sigil** (a ring of runes on the table or level over it, a star
+  inside turning the other way), a **web** (strands shot out from a middle,
+  threads strung between them) and a **hole** (a black hole: see signature
+  moves, below) — and the recipes built from them. FX components stay declarative:
   they book cues with `useStage` ("sparks at the impact, the shatter 300 ms
   later") and unmounting cancels what has not fired. The loop runs only while
-  something is alive and clears only what it drew.
+  something is alive and clears only what it drew, and there is only ever one
+  of it: a cue that fires inside a frame and adds to the world does not book a
+  frame of its own (it did until 2026-11-28 — every cue that fired mid-loop
+  started another loop, each repainting the whole stage, until a black hole's
+  rumble had fourteen running and a throttled phone fell to two frames a
+  second).
 
   The stage is also the scene's **lighting and camera** (`stage/camera.ts`,
   pure, pinned by `fx-camera.spec.ts`):
@@ -219,8 +227,12 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   open: its two halves (clones of the live tile, with the card's thickness)
   part and curl up over the light coming through the cut, a curtain of teal
   light stands in it, glass thrown off either side;
-  **Bleed** instead runs red down the print under a `BLEED` sticker and
-  drips onto the paper, leaving splats.
+  **Bleed** instead tears wounds across the print (`BleedGash`) that beat out
+  blood in time with a heartbeat — the card pulses red twice, and beads of
+  blood are sprayed off it, stretched along their flight, splashing where
+  they land on the table — then runs red down the print under a `BLEED`
+  sticker and drips onto the paper. A Bleed being put on (Decay, Serrated
+  Knives, Spirit Burn) tears one wound.
 - **KO** — cracks race out from the impact, then the card itself breaks:
   `planShatter` (`shatterPlan.ts`, pure, pinned by `fx-shatter.spec.ts`) cuts
   it into shards that tile the rect exactly, each a clone of the live tile
@@ -236,8 +248,13 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   corpse underneath; a dome of the blast and a column of light go up where it
   stood, the `K.O.` sticker is slammed onto it and every other card on the
   table jumps. (A small screen gets leaner pieces: the back and the print.)
-- **tags** — Djinn's Mark stacks ring the card, spin inward and detonate
-  under an amber dome; Reverb's dashed hoops drop out of the air onto the
+- **tags** — Djinn's Mark opens a ring of runes on the table under the card
+  and hangs a smaller one over it, turning the other way, while a flame of the
+  mark per stack circles high and spirals in and the stacks' glyphs converge
+  on the print; then it goes up in a column of amber fire with a fireball
+  round its foot (`DjinnSigil`, `DjinnBlast` in `signature.tsx`; a mark being
+  added flares its ring briefly). Spirit Burn (its own tag, `spirit_burn`,
+  280 ms behind the hit that set it off) is a second, magenta fireball. Reverb's dashed hoops drop out of the air onto the
   card, closing as they come down; Naptime's letters float off before the
   burst; Killing Blow is two slashes of light, each leaving its cut burning
   with a curtain of light in it and sparks thrown along it; Ricochet arcs in
@@ -275,6 +292,36 @@ Animation families (`hits.tsx`, `support.tsx`, `shatter.tsx`, `primitives.tsx`):
   own (the gunfire is how it arrives); a swing that only meets a Shield or a
   shrug still fires. The swings land `volleyStep` apart in the order the engine
   swung, and the number on each hero waits for its own impact.
+- **signature moves** (`signatures.ts` says which, by the card a cast names;
+  `signature.tsx` draws them) — the moves that bring their own look instead of
+  the bolt and the damage type's burst. A **bomb** is lobbed high over the
+  table at each target (`lob`: an even pace, so it hangs at the top, swinging
+  out to one side, since height climbs the screen and a lob straight up it
+  would read as a line) and goes off where it lands: Lady Geist's Essence Bomb
+  is a ball of plasma that she first balls out of her own blood (her HP cost
+  printed `−1` on her card), bursting in a violet fireball; Kelvin's Frost
+  Grenade is a chunk of ice that bursts into ice, freezing mist, rime over the
+  card and frost spreading on the paper (his heal lands after it, not while it
+  flies); Vortex Web's vacuum grenade lands, sucks the air in for 260 ms (a
+  shockwave running backwards, motes drawn in) and pops into a web of light;
+  Alchemical Fire throws a flask at every enemy. **Fire** (`flames`,
+  `fireball`) is painted, not added: light added to cream paper only burns
+  out to white, so a flame is a body of colour broken up by brighter tongues
+  and darker pockets, white-hot at first, cooling darker as it climbs and
+  going up as its own smoke, with only a small glow of light at its heart; a
+  fireball is one great ball and a heart of licks, tongues thrown out low, a
+  stem climbing, shockwaves, debris and a scorch burnt into the paper. A flame
+  is a big fill, so each is two licks, and bombs that go off together (a flask
+  at every enemy) share about one blast's worth of fire between them.
+  **Singularity** opens a black hole low over the enemy line — a core of dark
+  that swallows the light round it, a ring of light hugging it, a disk of
+  matter seen nearly edge on wheeling round it (its far half drawn before the
+  core hides it, its near half after, and the far half's light bent up over
+  the top), matter spiralling in — while the enemy cards are dragged toward
+  it (the `pull` impulse) and the table rumbles; it collapses into one blast
+  as the first blow lands. The timeline gives each the time it needs
+  (`signatureLead`: a lob 300 ms more than a bolt, a vacuum grenade 560, a
+  black hole 1200).
 - **the ultimate** (`UltMomentFlash.tsx`) — the name plate is dropped onto
   the table from above; where it lands every card bobs, a shockwave rolls
   out and speed lines burst from behind it.

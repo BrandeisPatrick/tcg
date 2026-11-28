@@ -427,6 +427,7 @@ export type FxTag =
   | 'ricochet'       // a Ricochet bounce off the swing to another enemy hero
   | 'tesla'          // Tesla Bullets chaining to the bench
   | 'burst'          // Mystic Burst proc after a skill
+  | 'spirit_burn'    // Spirit Burn's explosion after a heavy spirit hit
   | 'channel'        // a channeled ultimate's end-of-turn pulse
   | 'regen'          // start-of-turn regeneration (Abrams, Extra Regen)
   | 'combo'          // Mo & Krill's Combo drain

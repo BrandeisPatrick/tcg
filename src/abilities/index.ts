@@ -2137,7 +2137,7 @@ const eff_spirit_burn: AbilityDef = {
   run: (G, _ctx, { target, params }) => {
     const amount = params?.amount as number | undefined;
     if (!target || isRespawning(target) || !amount || amount < 3) return;
-    damageUnit(G, target, 3, 'spirit', 'Spirit Burn', { tag: 'burst' });
+    damageUnit(G, target, 3, 'spirit', 'Spirit Burn', { tag: 'spirit_burn' });
     if (target.hp > 0) {
       addStatus(G, target, 'bleed', 2, 2);
       addStatus(G, target, 'healing_boost_down', 1, 2);

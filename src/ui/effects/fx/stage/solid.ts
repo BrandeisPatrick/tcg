@@ -96,6 +96,30 @@ function crystal(len: number, girth: number): Mesh {
   return mesh(verts, faces);
 }
 
+/** A ball cut into `sides` × `rings` flats — a grenade's shell. The band
+ *  round its middle is its edge (the seam), the rest its face. */
+function ball(sides: number, rings: number): Mesh {
+  const verts: Vec3[] = [[0, 0, 1], [0, 0, -1]];
+  for (let j = 1; j < rings; j++) {
+    const phi = (j / rings) * Math.PI;
+    for (let i = 0; i < sides; i++) {
+      const th = (i / sides) * Math.PI * 2;
+      verts.push([Math.sin(phi) * Math.cos(th), Math.sin(phi) * Math.sin(th), Math.cos(phi)]);
+    }
+  }
+  const at = (j: number, i: number) => 2 + (j - 1) * sides + (i % sides);
+  const faces: { idx: number[]; tone: Tone }[] = [];
+  const seam = Math.floor(rings / 2);
+  for (let i = 0; i < sides; i++) {
+    faces.push({ idx: [0, at(1, i), at(1, i + 1)], tone: 'face' });
+    faces.push({ idx: [1, at(rings - 1, i + 1), at(rings - 1, i)], tone: 'face' });
+    for (let j = 1; j < rings - 1; j++) {
+      faces.push({ idx: [at(j, i), at(j + 1, i), at(j + 1, i + 1), at(j, i + 1)], tone: j === seam ? 'edge' : 'face' });
+    }
+  }
+  return mesh(verts, faces);
+}
+
 // The silhouettes, in unit coordinates (a piece of `size` s spans about 2 s).
 const SCRAP_OUTLINES = [
   [-1, -0.7, 0.8, -0.9, 1, 0.6, -0.7, 0.8],
@@ -118,6 +142,8 @@ export const SOLIDS = {
   casing: [barrel(8, 0.5, -1.3, 1.3)],
   cross: [extrude(CROSS_OUTLINE, 0.5)],
   star: [extrude(STAR_OUTLINE, 0.5, 0.3)],
+  ball: [ball(8, 5)],
+  crystal: [crystal(1.25, 0.62)],
 } as const;
 
 export type SolidKind = keyof typeof SOLIDS;

@@ -79,7 +79,8 @@ export type ParticleKind =
   | 'drop'     // a bead of ink; leaves a splat where it lands
   | 'puff'     // smoke or dust
   | 'cross'    // the healing plus
-  | 'star';    // a four-point glint
+  | 'star'     // a four-point glint
+  | 'flame';   // a tongue of fire: it burns hot, cools as it climbs, and turns to smoke
 
 export interface Particle extends Timed {
   t: 'particle';
@@ -132,13 +133,15 @@ export interface Flash extends Timed {
   color: string; alt: string;
 }
 
-/** A stain left on the table: an ink splat that dries away. */
+/** A stain left on the table that dries away: an ink splat, the scorch a
+ *  blast burns into the paper, or frost spreading over it. */
 export interface Decal extends Timed {
   t: 'decal';
   x: number; y: number;
   r: number;
   color: string;
   seed: number;
+  style?: 'splat' | 'scorch' | 'frost';
 }
 
 /** A projectile on a scripted arc: sideways bow (a quadratic through `c`)
@@ -160,6 +163,11 @@ export interface Bolt extends Timed {
   x: number; y: number; z: number;
   /** x, y, z triples, oldest first. */
   tail: number[];
+  /** What flies at the head: a point of light (the default), a ball of
+   *  plasma, or a thing — a grenade, a chunk of ice — tumbling end over end
+   *  at `spin` rad/s with only a little light about it. */
+  head?: 'glow' | 'plasma' | 'ball' | 'crystal';
+  spin?: number;
 }
 
 /** A bullet: a short bright streak flying level from `a` to `b`. */
@@ -225,7 +233,45 @@ export interface Lightning extends Timed {
   color: string; alt: string;
 }
 
-export type Ent = Particle | Ring | Flash | Decal | Bolt | Tracer | Orb | Dome | Pillar | Wall | Lightning;
+/** A ring of runes on the table, or hanging level over it: two circles with
+ *  glyphs between them and a star inside, turning. It opens out, burns, and
+ *  goes out. */
+export interface Sigil extends Timed {
+  t: 'sigil';
+  x: number; y: number; z: number;
+  r: number;
+  /** rad/s; the star turns the other way. */
+  spin: number;
+  color: string; alt: string;
+  /** 0..1 — which glyphs, and where the turning starts. */
+  seed: number;
+}
+
+/** A black hole hanging over the table: a core of dark with a ring of light
+ *  hugging it, a disk of matter seen almost edge on wheeling round it, and
+ *  the far side of that disk bent up over its top. It opens over `open`
+ *  seconds and collapses to nothing over the last `close`. */
+export interface Hole extends Timed {
+  t: 'hole';
+  x: number; y: number; z: number;
+  r: number;
+  open: number; close: number;
+  color: string; alt: string;
+  seed: number;
+}
+
+/** A web of light thrown across the table: strands shot out from its middle
+ *  and threads strung between them. */
+export interface Web extends Timed {
+  t: 'web';
+  x: number; y: number;
+  r: number;
+  strands: number;
+  color: string; alt: string;
+  seed: number;
+}
+
+export type Ent = Particle | Ring | Flash | Decal | Bolt | Tracer | Orb | Dome | Pillar | Wall | Lightning | Sigil | Hole | Web;
 
 export interface World {
   ents: Ent[];

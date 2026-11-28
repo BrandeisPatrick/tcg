@@ -66,6 +66,8 @@ class FxStageEngine {
   /** The middle of the table: where the camera looks, and punches in on. */
   private focus: Pt = { x: 0, y: 0 };
   private raf = 0;
+  /** A frame is running now. */
+  private running = false;
   private last = 0;
   /** What the last frame drew over (CSS px) — all the next one has to clear. */
   private painted: Bounds | null = null;
@@ -207,8 +209,13 @@ class FxStageEngine {
     this.clear();
   }
 
+  /** Book the next frame, unless one is booked — or one is running: that one
+   *  books the next as it finishes. (A cue fired inside a frame adds to the
+   *  world and wakes the stage; were that to book a frame of its own, it
+   *  would start a second loop beside the first, and every cue fired after it
+   *  another, each repainting the whole stage every frame.) */
   private wake(): void {
-    if (!this.raf) this.raf = requestAnimationFrame(this.frame);
+    if (!this.raf && !this.running) this.raf = requestAnimationFrame(this.frame);
   }
 
   private clear(): void {
@@ -277,6 +284,19 @@ class FxStageEngine {
 
   private frame = (t: number): void => {
     this.raf = 0;
+    this.running = true;
+    let alive = false;
+    try {
+      alive = this.tick(t);
+    } finally {
+      this.running = false;
+    }
+    if (alive) this.raf = requestAnimationFrame(this.frame);
+  };
+
+  /** One frame: fire the cues that are due, step and paint the world, move
+   *  the camera, light the scene. True while there is more to come. */
+  private tick(t: number): boolean {
     const dt = this.last ? (t - this.last) / 1000 : 0;
     this.last = t;
     if (dt > 0 && dt < STALL) this.strain = strained(this.strain, dt * 1000);
@@ -312,13 +332,11 @@ class FxStageEngine {
       dimming = t < s.end + DIM_OUT;
       if (!dimming) { this.spotlit = null; this.showDim(0); }
     }
-    if (this.world.ents.length || this.shakes.length || dimming || t < this.heldUntil || this.cues.some((c) => !c.dead)) {
-      this.raf = requestAnimationFrame(this.frame);
-    } else {
-      this.cues = [];
-      this.last = 0;
-    }
-  };
+    if (this.world.ents.length || this.shakes.length || dimming || t < this.heldUntil || this.cues.some((c) => !c.dead)) return true;
+    this.cues = [];
+    this.last = 0;
+    return false;
+  }
 }
 
 const FxStageContext = createContext<FxStageEngine | null>(null);
