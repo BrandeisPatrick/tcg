@@ -714,37 +714,33 @@ export function essenceDraw(o: { at: Pt; r: number; z: number; color: string; se
   });
 }
 
-/** Essence Bomb bursting: a splash of blood — a crown of it thrown up and out
- *  in a ring, coming down round the card and on the cards beside it, a spray
- *  flung further, a column of it falling back — with dark smoke rolling off
- *  it and a few pale motes of her essence going up. `color` is the blood,
- *  `dark` its smoke, `pale` her own. */
-export function essenceBurst(o: { at: Pt; r: number; seed: number; color: string; dark: string; pale: string; delay?: number; density?: number }): Ent[] {
+/** Essence Bomb bursting — the heaviest single blow in the set, so it has
+ *  mass: blood erupts out of the card as a column with a gob at its head and
+ *  a crown thrown up round its foot (`gush`, painted), then comes apart —
+ *  heavy gobs lobbed high, ropes of it flung out (a heavy drop leading smaller
+ *  ones), a fine spray carried furthest — and comes down on the card, the
+ *  table and the cards beside it. Dark smoke rolls off it, heavy and low, and
+ *  a few pale motes of her essence go up. `color` is the blood, `dark` its
+ *  smoke, `pale` her own. */
+export function essenceBurst(o: { at: Pt; r: number; seed: number; color: string; hot: string; dark: string; pale: string; delay?: number; density?: number }): Ent[] {
   const { at, r, seed, color, density } = o;
   const delay = o.delay ?? 0;
-  const rng = seeded(seed);
   const out: Ent[] = [
-    ...flash({ at, r: r * 0.4, color, alt: o.pale, spikes: 9, seed, z: 16, life: 190, delay }),
-    ...ring({ at, r0: r * 0.3, r1: r * 2.2, color, width: 5, life: 520, delay }),
+    { t: 'gush', x: at.x, y: at.y, r: r * 0.95, h: r * 1.5, color, alt: o.hot, seed: seeded(seed + 9)(), age: 0, life: 0.5, delay: delay * MS },
+    ...flash({ at, r: r * 0.34, color, alt: o.pale, spikes: 9, seed, z: 16, life: 140, delay }),
+    ...ring({ at, r0: r * 0.4, r1: r * 2.3, color, width: 8, life: 460, delay }),
+    // The gob at the column's head, breaking up as it tops out and falling back.
+    ...drops({ at, seed: seed + 1, count: 5, color, spread: TAU, speed: [20, 90], lift: [560, 700], size: [6, 9], stagger: 40, delay: delay + 170 }),
+    // Heavy gobs thrown off the crown.
+    ...drops({ at, seed: seed + 2, count: 7, color, spread: TAU, speed: [130, 260], lift: [300, 460], size: [5, 7.5], stagger: 30, delay: delay + 60, density }),
+    // Fine spray, carried furthest.
+    ...drops({ at, seed: seed + 3, count: 12, color, spread: TAU, speed: [220, 420], lift: [220, 480], size: [1.8, 3], stagger: 40, delay, density }),
+    // Ropes of it flung out, off the crown's rim.
+    ...bloodSpray({ at, seed: seed + 4, count: 14, power: 1.5, delay: delay + 40, density }),
+    // Its smoke: dark, heavy, rolling low off the card.
+    ...puffs({ at, seed: seed + 5, count: 6, ring: r * 0.4, speed: [60, 150], size: [24, 38], life: [0.85, 1.25], color: o.dark, delay: delay + 60, stagger: 80, density }),
+    ...embers({ at, seed: seed + 6, count: 3, color: o.pale, radius: [0, r * 0.5], speed: [10, 50], lift: [140, 260], gravity: -40, life: [0.8, 1.2], delay: delay + 160, density }),
   ];
-  // The crown: beads in an even ring, all thrown alike, so they rise and
-  // spread as one coronet before they fall.
-  const n = count(18, density);
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + (rng() - 0.5) * 0.25;
-    const v = 150 + rng() * 60;
-    out.push(particle({
-      kind: 'drop', x: at.x + Math.cos(a) * r * 0.12, y: at.y + Math.sin(a) * r * 0.12, z: 8,
-      vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 320 + rng() * 80,
-      gravity: 1400, size: 3 + rng() * 1.6, color, alt: FX_INK.cream, life: 1.2, delay: delay * MS, shape: rng(),
-    }));
-  }
-  out.push(
-    ...drops({ at, seed: seed + 1, count: 12, color, spread: TAU, speed: [200, 380], lift: [280, 560], size: [2.2, 3.8], stagger: 40, delay, density }),
-    ...drops({ at, seed: seed + 2, count: 6, color, spread: TAU, speed: [10, 60], lift: [520, 720], size: [3.4, 5.4], stagger: 50, delay, density }),
-    ...puffs({ at, seed: seed + 4, count: 7, ring: r * 0.3, speed: [70, 190], size: [16, 28], life: [0.7, 1.15], color: o.dark, delay: delay + 40, density }),
-    ...embers({ at, seed: seed + 5, count: 6, color: o.pale, radius: [0, r * 0.5], speed: [10, 50], lift: [140, 260], gravity: -40, life: [0.8, 1.2], delay: delay + 80, density }),
-  );
   return out;
 }
 

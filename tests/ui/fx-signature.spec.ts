@@ -4,7 +4,7 @@ import { FX_TIMING as T, TAG_INFO } from '@/ui/effects/fx/fxCatalog';
 import { buildFxTimeline } from '@/ui/effects/fx/fxTimeline';
 import { AFTER_BLAST, ESSENCE_ARM, VORTEX_PULL, signatureLead, signatureOf } from '@/ui/effects/fx/signatures';
 import { castLandings, woundsOn } from '@/ui/effects/fx/signature';
-import { type Bolt, type Decal, type Ent, type Hole, type Particle, type Ring, type Sigil, type Tracer, type Web, createWorld, step } from '@/ui/effects/fx/stage/sim';
+import { type Bolt, type Decal, type Ent, type Gush, type Hole, type Particle, type Ring, type Sigil, type Tracer, type Web, createWorld, step } from '@/ui/effects/fx/stage/sim';
 import {
   BLOOD, MARKS_HANG, bleedSpill, bloodSpray, blackHole, djinnGather, djinnMarkAdd, djinnRelease, essenceBurst, essenceDraw, fireball, firePool, flames,
   flaskBurst, frostBurst, knifeStrike, lob, markRow, sigil, singularity, vortexPop, web,
@@ -214,9 +214,19 @@ describe('what the stage throws for a signature', () => {
   });
 
   it('Essence Bomb bursts into a crown of blood that comes down round the card and on its neighbours', () => {
-    const ents = essenceBurst({ at, r: 60, seed: 3, color: '#8e0b1f', dark: 'rgba(34, 4, 12, 0.66)', pale: '#d9f6e6' });
+    const ents = essenceBurst({ at, r: 60, seed: 3, color: '#8e0b1f', hot: '#ff6f6a', dark: 'rgba(34, 4, 12, 0.66)', pale: '#d9f6e6' });
     const blood = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'drop');
     expect(blood.length).toBeGreaterThan(25);
+    // It has mass: it erupts out of the card at once as a body of blood — a
+    // column and a crown, reaching higher than the card is wide…
+    const [gush] = ents.filter((e): e is Gush => e.t === 'gush');
+    expect(gush).toMatchObject({ x: at.x, y: at.y, delay: 0 });
+    expect(gush.h).toBeGreaterThan(60);
+    expect(gush.life).toBeLessThanOrEqual(0.55);
+    // …and comes apart into a few heavy gobs among the fine spray.
+    const sizes = blood.map((b) => b.size);
+    expect(sizes.filter((z) => z >= 5).length).toBeGreaterThanOrEqual(5);
+    expect(sizes.filter((z) => z < 3).length).toBeGreaterThanOrEqual(10);
     // No fire in it: it is a splash, not a campfire.
     expect(ents.some((e) => e.t === 'particle' && e.kind === 'flame')).toBe(false);
     const world = run(ents, 1.4);
