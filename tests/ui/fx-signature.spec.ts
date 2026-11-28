@@ -436,12 +436,27 @@ describe('what the stage throws for a signature', () => {
     expect(col).toMatchObject({ x: at.x, y: at.y });
     const tall = (stacks: number) => (djinnRelease({ at, r: 50, stacks, color: '', hot: '', seed: 3 }).find((e) => e.t === 'sigil') as Sigil).h!;
     expect(tall(3)).toBeGreaterThan(tall(1));
-    const sand = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'puff');
+    const sand = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'puff' && !!e.orbit);
     expect(sand.length).toBeGreaterThan(6);
     // Wound round the column, and out from it as it climbs.
-    expect(sand.every((p) => p.orbit && p.orbit.pull < 0 && p.gravity < 0)).toBe(true);
-    // No fireball: a djinn is sand and wind out of a lamp.
-    expect(ents.some((e) => e.t === 'particle' && e.kind === 'flame')).toBe(false);
+    expect(sand.every((p) => p.orbit!.pull < 0 && p.gravity < 0)).toBe(true);
+    // Grains flung off its edge on the whirl, falling back.
+    const grains = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'shard');
+    expect(grains.length).toBeGreaterThan(4);
+    expect(grains.every((g) => g.gravity > 0 && g.z > 0)).toBe(true);
+    // Fire in its foot and core, climbing — but no fireball: no ball of blast.
+    const fire = ents.filter((e): e is Particle => e.t === 'particle' && e.kind === 'flame');
+    expect(fire.length).toBeGreaterThan(3);
+    expect(fire.every((f) => Math.hypot(f.x - at.x, f.y - at.y) < 50 * 0.2 && f.gravity < 0)).toBe(true);
+    expect(ents.some((e) => e.t === 'dome')).toBe(false);
+  });
+
+  it("the djinn's column stops where the table does", () => {
+    const h = (maxH?: number) => (djinnRelease({ at, r: 50, stacks: 3, color: '', hot: '', seed: 3, maxH }).find((e) => e.t === 'sigil') as Sigil).h!;
+    expect(h(60)).toBe(60);
+    expect(h(1000)).toBe(h());
+    // Never squashed flat.
+    expect(h(5)).toBeGreaterThanOrEqual(50);
   });
 
   it('a sigil is a ring unless it is told otherwise', () => {

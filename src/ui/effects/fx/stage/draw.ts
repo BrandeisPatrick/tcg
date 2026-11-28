@@ -1450,6 +1450,41 @@ function columnBand(cam: Camera, e: Sigil, phase: number, top: number, steps: nu
 
 const SAND_LOW = '#5e3c4e';
 const SAND_HIGH = '#d6a463';
+/** The column's body from its foot up: dust gone dark with the card it tore
+ *  out of, to sand in the open. */
+const SAND_TONES = ['#5a3a36', '#7a5440', '#9a6e46', '#b4864f', '#c89a5e'];
+
+/** A billow of blown sand in `color`: a dense body with a soft edge, grained
+ *  with darker and lighter specks, lit a little from the lamp's side and in
+ *  shade on the other. */
+function sandPuff(color: string): HTMLCanvasElement {
+  return sprite(`sand|${color}`, 96, (g, s) => {
+    const h = s / 2;
+    const body = g.createRadialGradient(h, h, 0, h, h, h);
+    body.addColorStop(0, withAlpha(color, 0.97));
+    body.addColorStop(0.62, withAlpha(color, 0.92));
+    body.addColorStop(0.84, withAlpha(color, 0.5));
+    body.addColorStop(1, withAlpha(color, 0));
+    g.fillStyle = body;
+    g.fillRect(0, 0, s, s);
+    g.globalCompositeOperation = 'source-atop';
+    const rng = seeded(color.length * 7919 + parseInt(color.slice(1), 16));
+    for (let i = 0; i < 160; i++) {
+      g.fillStyle = withAlpha(tint(color, rng() < 0.5 ? -0.45 : 0.35), 0.5);
+      g.fillRect(rng() * s, rng() * s, 1 + rng() * 1.5, 1 + rng() * 1.5);
+    }
+    const lit = g.createRadialGradient(h * 0.7, h * 0.6, 0, h * 0.7, h * 0.6, h);
+    lit.addColorStop(0, withAlpha(tint(color, 0.4), 0.45));
+    lit.addColorStop(1, withAlpha(tint(color, 0.4), 0));
+    g.fillStyle = lit;
+    g.fillRect(0, 0, s, s);
+    const shade = g.createRadialGradient(h * 1.35, h * 1.45, 0, h * 1.35, h * 1.45, h);
+    shade.addColorStop(0, 'rgba(20, 10, 14, 0.35)');
+    shade.addColorStop(1, 'rgba(20, 10, 14, 0)');
+    g.fillStyle = shade;
+    g.fillRect(0, 0, s, s);
+  });
+}
 
 /** What of the mark is solid, painted before the light: the dark it stands
  *  in, and an eye's own body in the mark's ink — light alone would burn out
@@ -1484,13 +1519,43 @@ function solidSigil(ctx: Ctx, cam: Camera, e: Sigil): void {
       const p = project(cam, e.x, e.y, z);
       halo(p.x, p.y, columnRadius(e, z) * p.k * 1.6, 0.34 * fade);
     }
+    // Its body: sand and dust, a stack of billows from its foot up — each
+    // level a few lobes turning with the whirl, so its edge is ragged — dense
+    // and dark where it tears out of the card, thinning and paling as it
+    // climbs. Painted, in sand's own colours: light would burn out to white.
+    const L = 11;
+    for (let j = 0; j <= L; j++) {
+      const up = j / L;
+      const z = top * up;
+      const p = project(cam, e.x, e.y, z);
+      const R = columnRadius(e, z) * p.k;
+      const tone = SAND_TONES[Math.min(SAND_TONES.length - 1, Math.floor(up * SAND_TONES.length))];
+      const body = sandPuff(tone);
+      const a = fade * (1 - 0.25 * up) * (1 - Math.pow(up, 3) * 0.6);
+      // The core of the level, and lumps of sand round its rim, carried
+      // round by the whirl: the column's edge is torn, not a smooth cone.
+      ctx.globalAlpha = a;
+      ctx.drawImage(body, p.x - R * 0.95, p.y - R * 0.95, R * 1.9, R * 1.9);
+      ctx.drawImage(body, p.x - R * 0.6, p.y - R * 0.6, R * 1.2, R * 1.2);
+      const lumps = 5;
+      for (let i = 0; i < lumps; i++) {
+        const th = e.seed * TAU + j * 1.7 + (i / lumps) * TAU - e.age * e.spin * 0.8;
+        const d = R * (0.62 + 0.18 * Math.sin(j * 2.7 + i * 1.9));
+        const lr = R * (0.38 + 0.16 * (((j * 7 + i * 3) % 5) / 4));
+        // The far side of the whirl sits in its own shade.
+        ctx.globalAlpha = a * (Math.sin(th) > 0 ? 1 : 0.6);
+        ctx.drawImage(Math.sin(th) > 0 ? body : sandPuff(SAND_TONES[1]), p.x + Math.cos(th) * d - lr, p.y + Math.sin(th) * d - lr, lr * 2, lr * 2);
+      }
+    }
+    // The bands of sand wound round it, on its near side, catching the lamp.
     ctx.lineCap = 'round';
-    const B = 7;
+    const B = 6;
     for (let b = 0; b < B; b++) {
       columnBand(cam, e, e.seed * TAU + (b / B) * TAU, top, 16, (x0, y0, x1, y1, near, up, k) => {
-        ctx.globalAlpha = fade * (0.68 + 0.3 * near) * (1 - Math.pow(up, 4));
-        ctx.strokeStyle = up < 0.3 ? SAND_LOW : tint(SAND_HIGH, -0.45 * (1 - up) - (near < 0 ? 0.25 : 0));
-        ctx.lineWidth = e.r * (0.28 + 0.3 * up) * k * (near > 0 ? 1 : 0.75);
+        if (near < -0.1) return;
+        ctx.globalAlpha = fade * (0.45 + 0.5 * near) * (1 - Math.pow(up, 4));
+        ctx.strokeStyle = up < 0.2 ? SAND_LOW : tint(SAND_HIGH, -0.2 * (1 - up));
+        ctx.lineWidth = e.r * (0.1 + 0.16 * up) * k;
         line(ctx, x0, y0, x1, y1);
       });
     }
@@ -1531,26 +1596,27 @@ function lightSigil(ctx: Ctx, cam: Camera, e: Sigil): void {
     const { top, fade } = columnNow(e);
     if (fade <= 0.01 || top < 2) return;
     // The heat at its heart, climbing it.
-    for (let j = 0; j <= 4; j++) {
-      const z = (top * j) / 4;
+    for (let j = 0; j <= 2; j++) {
+      const z = (top * j) / 5;
       const p = project(cam, e.x, e.y, z);
-      ctx.globalAlpha = 0.12 * fade;
-      put(ctx, glow(e.color), p.x, p.y, columnRadius(e, z) * p.k * 0.8);
+      ctx.globalAlpha = 0.14 * fade;
+      put(ctx, glow(e.color), p.x, p.y, columnRadius(e, z) * p.k * 0.55);
     }
     const foot = project(cam, e.x, e.y, 4);
     ctx.globalAlpha = 0.4 * fade * Math.max(0, 1 - e.age / (e.life * 0.5));
     put(ctx, glow(e.alt), foot.x, foot.y, e.r * 1.1);
-    // Fire wound through the sand, between its bands.
+    // Fire wound through the sand, showing where it passes the near side:
+    // behind, the body hides it.
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (let b = 0; b < 3; b++) {
       ctx.beginPath();
-      let first = true;
-      columnBand(cam, e, e.seed * TAU + ((b + 0.5) / 3) * TAU, top * 0.92, 14, (x0, y0, x1, y1) => {
-        if (first) { ctx.moveTo(x0, y0); first = false; }
+      columnBand(cam, e, e.seed * TAU + ((b + 0.5) / 3) * TAU, top * 0.92, 14, (x0, y0, x1, y1, near) => {
+        if (near < 0) return;
+        ctx.moveTo(x0, y0);
         ctx.lineTo(x1, y1);
       });
-      glowStroke(ctx, e.color, Math.max(1.2, e.r * 0.06), fade * 0.75);
+      glowStroke(ctx, e.color, Math.max(1, e.r * 0.045), fade * 0.45);
     }
     return;
   }

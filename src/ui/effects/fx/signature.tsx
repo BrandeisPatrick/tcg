@@ -39,6 +39,7 @@ import { type Pt, type Rect, angleOf, center, clamp, seeded } from './geometry';
 import { Fixed, FxCardContext, Numeral, Wash, numeralSize, sec } from './primitives';
 import { LOB_FLIGHT, type Signature, VORTEX_PULL, VORTEX_SUCK } from './signatures';
 import { useStage } from './stage/FxStage';
+import { seatCamera } from './stage/sim';
 import {
   BLOOD, MARKS_HANG, bleedSpill, bloodSpray, bolt, djinnGather, djinnMarkAdd, djinnRelease, embers, essenceBurst, essenceDraw, fireball, firePool,
   flames, flaskBurst, frostBurst, knifeStrike, lob, ring, singularity, thrownDown, vortexPop,
@@ -835,11 +836,26 @@ export function DjinnSigil({ rect, stacks, at, dur, seed }: { rect: Rect; stacks
  *  djinn is let out of the card — a twisting column of sand and fire, taller
  *  for more stacks (djinnRelease). The card flares amber and falls into dusk.
  *  Under calm motion the eye itself is printed on the card instead. */
+/** How high the djinn's column can climb over a card before its top would
+ *  leave the table: height climbs the screen (sim.ts `seatCamera`), so a card
+ *  on the far row has little room above it before the page's header. */
+function columnRoom(rect: Rect): number | undefined {
+  const table = document.querySelector('[data-fx-table], [data-sheet]')?.getBoundingClientRect();
+  if (!table) return undefined;
+  const cam = seatCamera({ x: table.left + table.width / 2, y: table.top + table.height / 2 });
+  const y = rect.top + rect.height / 2;
+  // Its middle may reach the table's edge; its flare and dust go a little past.
+  const limit = Math.max(0, table.top) + 4;
+  if (limit >= y) return 0;
+  const k = (cam.cy - limit) / (cam.cy - y);
+  return cam.f * (1 - 1 / k);
+}
+
 export function DjinnBlast({ rect, stacks, at, hold, seed, z = 80 }: { rect: Rect; stacks: number; at: number; hold: number; seed: number; z?: number }) {
   const calm = useFxCalm();
   const amber = TAG_INFO.djinns_mark.ink;
   useStage((s) => s.at(at, (stage) => {
-    stage.add(djinnRelease({ at: center(rect), r: rect.width / 2, stacks, color: amber, hot: DJINN_HOT, seed, density: stage.density }));
+    stage.add(djinnRelease({ at: center(rect), r: rect.width / 2, stacks, color: amber, hot: DJINN_HOT, seed, maxH: columnRoom(rect), density: stage.density }));
     stage.hold(60);
   }));
   const size = rect.width * 0.62;
