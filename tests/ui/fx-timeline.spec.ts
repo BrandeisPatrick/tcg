@@ -105,8 +105,8 @@ describe('fx timeline', () => {
 
   it('lifesteal lands when its motes arrive from the victim', () => {
     const batch = [
-      ev({ kind: 'cast', castKind: 'skill', by: '0', cardId: 'hero_lady_geist', iid: 'g', targetIid: 't' }),
-      ev({ kind: 'hit', iid: 't', amount: 3, type: 'spirit', ko: false, cast: 'skill', tag: 'life_drain' }),
+      ev({ kind: 'cast', castKind: 'skill', by: '0', cardId: 'hero_mo_krill', iid: 'g', targetIid: 't' }),
+      ev({ kind: 'hit', iid: 't', amount: 3, type: 'spirit', ko: false, cast: 'skill', tag: 'combo' }),
       ev({ kind: 'heal', iid: 'g', amount: 1, tag: 'lifesteal', from: { iid: 't', cardId: 'hero_abrams', owner: '1' } }),
     ] as FxEvent[];
     const tl = buildFxTimeline(batch);
