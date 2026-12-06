@@ -1,19 +1,15 @@
 /**
  * The FX layer's drawing vocabulary. Two kinds of thing live here:
  *
- *   On the card — washes, rings, stickers, plates and numerals, in the poster
- *   idiom and clipped to (or pinned on) a card's rect. They are framer-motion
- *   driven DOM, and they carry the story of a hit on their own. Stickers and
- *   numerals come down from above the table: they slam onto the card rather
- *   than fade in. The amount punches out of the card the way a game calls a
- *   hit — white-hot digits with a heavy edge and the colour glowing round
- *   them; a sticker is a plate with a bevel; a struck card goes white for a
- *   blink.
+ *   On the card — washes, rings, stickers, plates and numerals, printed flat
+ *   in the poster idiom and clipped to (or pinned on) a card's rect. They
+ *   are framer-motion driven DOM, and they carry the story of a hit on their
+ *   own. Stickers and numerals come down from above the table: they slam
+ *   onto the card rather than fade in.
  *
- *   In the air — bolts, gunfire, lightning, lifesteal, shockwaves. These
- *   render nothing themselves: they book entities on the FX stage (stage/),
- *   the canvas where things have height, cast shadows and fall back to the
- *   table.
+ *   In the air — bolts, gunfire, lifesteal, shockwaves. These render nothing
+ *   themselves: they book entities on the FX stage (stage/), the canvas where
+ *   things have height, cast shadows and fall back to the table.
  *
  * Every delay is given in milliseconds from the batch start. Under calm
  * motion (FxMotionContext) nothing flies — the stage books nothing, rings
@@ -26,9 +22,9 @@ import { poster, chamfer, clipBoth } from '../../poster';
 import { FX_INK } from './fxCatalog';
 import { TILT_PERSPECTIVE, fromHere, kickFor, useFxImpulse } from './FxImpulse';
 import { useFxCalm } from './FxMotionContext';
-import { type Pt, type Rect, angleOf, clamp } from './geometry';
+import { type Pt, type Rect, angleOf, clamp, dist, jaggedPath, seeded } from './geometry';
 import { useStage } from './stage/FxStage';
-import { bolt, drainOrbs, lightning, lightningStrike, muzzleBlast, tracers, waveFront } from './stage/emitters';
+import { bolt, drainOrbs, lightningStrike, muzzleBlast, tracers, waveFront } from './stage/emitters';
 
 export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 export const sec = (ms: number) => Math.max(0, ms) / 1000;
@@ -92,26 +88,10 @@ export function Wash({ color, peak = 0.6, at = 0, dur = 900, radial = false, hol
       style={{
         position: 'absolute', inset: 0, borderRadius: 'inherit',
         background: radial
-          ? `radial-gradient(ellipse at ${origin}, ${color}, ${color} 24%, transparent 82%)`
+          ? `radial-gradient(ellipse at ${origin}, ${color}, ${color} 38%, transparent 100%)`
           : color,
       }}
     />
-  );
-}
-
-/** The instant a blow lands, the card it lands on goes white — for the blink
- *  a struck thing takes to show it was struck. Nothing under calm motion. */
-export function ImpactFlash({ rect, at = 0, peak = 0.88, z = 81 }: { rect: Rect; at?: number; peak?: number; z?: number }) {
-  if (useFxCalm()) return null;
-  return (
-    <Fixed rect={rect} clip z={z}>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: [0, peak, peak * 0.5, 0] }}
-        transition={{ duration: 0.2, delay: sec(at), times: [0, 0.14, 0.45, 1], ease: 'linear' }}
-        style={{ position: 'absolute', inset: 0, background: '#ffffff' }}
-      />
-    </Fixed>
   );
 }
 
@@ -137,8 +117,6 @@ export function Sheen({ angle, reach, at = 0, dur = 420, peak = 0.5, color = FX_
   );
 }
 
-const RING_RELIEF = 'inset 0 1.5px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.3), 0 3px 2px rgba(0, 0, 0, 0.32), 0 -0.5px 0 rgba(255, 255, 255, 0.35)';
-
 /** An expanding ring centred at (cx, cy) of its positioned parent. */
 export function Ring({ cx = '50%', cy = '50%', size, color, at = 0, dur = 520, from = 0.3, to = 1.6, width = 3, peak = 0.9, dashed = false }: {
   cx?: number | string; cy?: number | string; size: number; color: string;
@@ -154,9 +132,6 @@ export function Ring({ cx = '50%', cy = '50%', size, color, at = 0, dur = 520, f
         position: 'absolute', left: cx, top: cy, width: size, height: size,
         marginLeft: -size / 2, marginTop: -size / 2, borderRadius: '50%',
         border: `${width}px ${dashed ? 'dashed' : 'solid'} ${color}`,
-        // A hoop standing proud of the print: light along its upper lip, its
-        // own shadow on the card under it.
-        boxShadow: dashed ? undefined : RING_RELIEF,
       }}
     />
   );
@@ -192,10 +167,7 @@ export function Stamp({ text, at = 0, dur = 900, sticker = poster.ink, ink = pos
   rotate?: number; top?: string | number; fill?: string; z?: number;
 }) {
   const calm = useFxCalm();
-  // A plate with a thickness: light on its upper lip, its lower edge in
-  // shade, a hard edge under it and the soft shadow it throws on the card.
-  const bevel = 'inset 0 1.5px 0 rgba(255, 255, 255, 0.32), inset 0 -2px 0 rgba(0, 0, 0, 0.3)';
-  const landed = `${bevel}, 0 2px 0 rgba(0, 0, 0, 0.55), 0 5px 9px rgba(0, 0, 0, 0.4)`;
+  const landed = '0 3px 8px rgba(0, 0, 0, 0.35)';
   return (
     <div style={{ position: 'absolute', left: '50%', top, transform: 'translate(-50%, -50%)', zIndex: z }}>
       <motion.div
@@ -206,7 +178,7 @@ export function Stamp({ text, at = 0, dur = 900, sticker = poster.ink, ink = pos
             opacity: [0, 1, 1, 1, 0],
             scale: [2.2, 0.92, 1.04, 1, 1],
             rotateX: [40, -7, 0, 0, 0],
-            boxShadow: [`${bevel}, 0 2px 0 rgba(0, 0, 0, 0.55), 0 30px 22px rgba(0, 0, 0, 0.24)`, `${bevel}, 0 1px 0 rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.5)`, landed, landed, landed],
+            boxShadow: ['0 26px 22px rgba(0, 0, 0, 0.22)', '0 1px 3px rgba(0, 0, 0, 0.5)', landed, landed, landed],
           }}
         transition={{ duration: sec(dur), delay: sec(at), times: calm ? [0, 0.12, 0.82, 1] : [0, 0.11, 0.19, 0.82, 1], ease: EASE_OUT }}
         style={{
@@ -228,42 +200,14 @@ export function Stamp({ text, at = 0, dur = 900, sticker = poster.ink, ink = pos
   );
 }
 
-/** `hex` moved toward black by `f` (0..1) — the shaded side of a block of type. */
-function shadeHex(hex: string, f: number): string {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return hex;
-  const n = parseInt(m[1], 16);
-  const ch = (v: number) => Math.round(v * (1 - f));
-  return `rgb(${ch((n >> 16) & 255)}, ${ch((n >> 8) & 255)}, ${ch(n & 255)})`;
-}
-
-/** `hex` moved toward white by `f` (0..1) — the hot top of a numeral's face. */
-function tintHex(hex: string, f: number): string {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return hex;
-  const n = parseInt(m[1], 16);
-  const ch = (v: number) => Math.round(v + (255 - v) * f);
-  return `rgb(${ch((n >> 16) & 255)}, ${ch((n >> 8) & 255)}, ${ch(n & 255)})`;
-}
-
-/** An outline of `color`, `k` px wide, as a text-shadow. */
-const outline = (k: number, color: string) => [
-  `${-k}px ${-k}px 0 ${color}`, `${k}px ${-k}px 0 ${color}`, `${-k}px ${k}px 0 ${color}`, `${k}px ${k}px 0 ${color}`,
-  `0 ${-k}px 0 ${color}`, `0 ${k}px 0 ${color}`, `${-k}px 0 0 ${color}`, `${k}px 0 0 ${color}`,
-].join(', ');
-
 /** Type size for the amount on a card of this width. */
-export const numeralSize = (rect: Rect) => clamp(Math.round(rect.width * 0.27), 24, 58);
+export const numeralSize = (rect: Rect) => clamp(Math.round(rect.width * 0.2), 19, 42);
 
-/** How deep the amount stands off the card, in steps of its own drop. */
-const NUMERAL_DEPTH = 3;
-
-/** The amount, at the impact — the way a game calls a hit: big stencil digits
- *  with a white-hot top cooling to the effect's ink, a heavy dark edge, a
- *  little depth under them and the colour glowing round them. They punch out
- *  of the card past their size, snap back, shiver, then lift away. `index`
- *  fans several numerals on one card apart. Reads on any art and through any
- *  bloom; under reduced motion it is flat and only pops. */
+/** The amount, printed big at the impact — stencil digits in the effect's
+ *  ink with a paper keyline and a hard ink drop. The digits fall onto the
+ *  card from the viewer's side, bounce once, then drift up and fade.
+ *  `index` fans several numerals on one card apart. Reads on any art; under
+ *  reduced motion it only pops. */
 export function Numeral({ text, ink, at = 0, dur = 900, size = 28, top = '30%', index = 0, drift = 24 }: {
   text: string; ink: string; at?: number; dur?: number; size?: number; top?: string; index?: number; drift?: number;
 }) {
@@ -272,56 +216,32 @@ export function Numeral({ text, ink, at = 0, dur = 900, size = 28, top = '30%', 
   // apart, so "−2" then "−3" never reads as "−23".
   const dx = (index % 2 ? 1 : -1) * Math.ceil(index / 2) * size * 1.5;
   const k = Math.max(1.2, size * 0.045);
-  const type: CSSProperties = {
-    fontFamily: fonts.display, fontSize: size, lineHeight: 1, whiteSpace: 'nowrap', letterSpacing: '0.02em',
-  };
-  const delay = sec(at + index * 160);
-  if (calm) {
-    return (
-      <div style={{ position: 'absolute', left: `calc(50% + ${dx}px)`, top, transform: 'translate(-50%, -50%)' }}>
-        <motion.div
-          initial={{ opacity: 0, scale: 0.5, y: 8 }}
-          animate={{ opacity: [0, 1, 1, 0], scale: [0.5, 1.22, 1, 1], y: [8, -2, -drift * 0.55, -drift] }}
-          transition={{ duration: sec(dur), delay, times: [0, 0.14, 0.72, 1], ease: EASE_OUT }}
-          style={{ ...type, color: ink, textShadow: `${outline(k, poster.paper)}, 0 ${Math.max(2, Math.round(size * 0.11))}px 0 ${poster.ink}` }}
-        >
-          {text}
-        </motion.div>
-      </div>
-    );
-  }
-  const edge = Math.max(3, size * 0.16);
-  const drop = Math.max(1.2, size * 0.04);
-  const copy: CSSProperties = { position: 'absolute', inset: 0 };
+  const keyline = poster.paper;
+  const shadow = [
+    `${-k}px ${-k}px 0 ${keyline}`, `${k}px ${-k}px 0 ${keyline}`, `${-k}px ${k}px 0 ${keyline}`, `${k}px ${k}px 0 ${keyline}`,
+    `0 ${-k}px 0 ${keyline}`, `0 ${k}px 0 ${keyline}`, `${-k}px 0 0 ${keyline}`, `${k}px 0 0 ${keyline}`,
+    `0 ${Math.max(2, Math.round(size * 0.11))}px 0 ${poster.ink}`,
+  ].join(', ');
   return (
     <div style={{ position: 'absolute', left: `calc(50% + ${dx}px)`, top, transform: 'translate(-50%, -50%)' }}>
       <motion.div
-        initial={{ opacity: 0, scale: 0.2, y: 8, rotate: -12 }}
-        animate={{
-          opacity: [0, 1, 1, 1, 1, 0],
-          scale: [0.2, 1.55, 0.9, 1.06, 1, 1.06],
-          y: [8, -6, 1, -1, -drift * 0.5, -drift * 1.3],
-          rotate: [-12, 5, -3, 1, 0, 0],
+        initial={calm ? { opacity: 0, scale: 0.5, y: 8 } : { opacity: 0, scale: 2.5, y: -10, rotateX: 48 }}
+        animate={calm
+          ? { opacity: [0, 1, 1, 0], scale: [0.5, 1.22, 1, 1], y: [8, -2, -drift * 0.55, -drift] }
+          : {
+            opacity: [0, 1, 1, 1, 0],
+            scale: [2.5, 0.86, 1.12, 1, 1],
+            y: [-10, 3, -4, -drift * 0.55, -drift],
+            rotateX: [48, -12, 4, 0, 0],
+          }}
+        transition={{ duration: sec(dur), delay: sec(at + index * 160), times: calm ? [0, 0.14, 0.72, 1] : [0, 0.1, 0.19, 0.72, 1], ease: EASE_OUT }}
+        style={{
+          fontFamily: fonts.display, fontSize: size, lineHeight: 1, whiteSpace: 'nowrap',
+          letterSpacing: '0.02em', color: ink, textShadow: shadow,
+          transformPerspective: 420,
         }}
-        transition={{ duration: sec(dur), delay, times: [0, 0.09, 0.16, 0.23, 0.72, 1], ease: EASE_OUT }}
-        style={{ ...type, position: 'relative', filter: `drop-shadow(0 0 ${Math.round(size * 0.22)}px ${ink}) drop-shadow(0 ${Math.round(size * 0.14)}px ${Math.round(size * 0.1)}px rgba(0, 0, 0, 0.55))` }}
       >
-        <div style={{ position: 'relative', transform: 'skewX(-7deg)' }}>
-          {/* The dark edge, cut wide round the digits, and the depth under
-              them: the same edge set down a step at a time. */}
-          {Array.from({ length: NUMERAL_DEPTH + 1 }, (_, i) => (
-            <span key={i} aria-hidden style={{
-              ...copy, color: poster.ink, WebkitTextStroke: `${edge.toFixed(1)}px ${poster.ink}`,
-              transform: `translateY(${((NUMERAL_DEPTH - i) * drop).toFixed(1)}px)`,
-            }}>{text}</span>
-          ))}
-          {/* The face: white-hot at the top, the effect's ink below. */}
-          <span style={{
-            position: 'relative', display: 'block', color: 'transparent',
-            backgroundImage: `linear-gradient(180deg, #ffffff 8%, ${tintHex(ink, 0.45)} 42%, ${ink} 74%, ${shadeHex(ink, 0.25)} 100%)`,
-            WebkitBackgroundClip: 'text', backgroundClip: 'text',
-          }}>{text}</span>
-        </div>
+        {text}
       </motion.div>
     </div>
   );
@@ -375,22 +295,42 @@ export function Bolt({ from, to, color, at = 0, dur = 340, size = 9, bulge = 0.1
   return null;
 }
 
-/** Lightning from `from` to `to`, on the stage: a jagged arc that leaps up
- *  off the table between the two (`arc` px at its highest), or comes down
- *  out of the air when `fromZ` puts its start that high above `from`. It
- *  flickers, forks, and where it grounds the stage throws the flash, sparks
- *  and a scorch. */
-export function LightningArc({ from, to, at = 0, dur = 300, seed, color = FX_INK.bolt, fromZ = 0, arc }: {
-  from: Pt; to: Pt; at?: number; dur?: number; seed: number; color?: string; fromZ?: number; arc?: number;
+/** A jagged lightning arc with a flicker and a thinner branch; where it
+ *  grounds, the stage throws the flash, sparks and a scorch. */
+export function LightningArc({ from, to, at = 0, dur = 300, seed, color = FX_INK.lightning, z = 82 }: {
+  from: Pt; to: Pt; at?: number; dur?: number; seed: number; color?: string; z?: number;
 }) {
-  useStage((s) => {
-    s.at(at, (stage) => stage.add(lightning({
-      from: { ...from, z: fromZ }, to, seed, color, life: dur,
-      arc: arc ?? (fromZ > 0 ? 0 : clamp(Math.hypot(to.x - from.x, to.y - from.y) * 0.3, 40, 120)),
-    })));
-    s.at(at + dur * 0.12, (stage) => stage.add(lightningStrike({ at: to, seed, color, density: stage.density })));
-  });
-  return null;
+  const calm = useFxCalm();
+  const rng = seeded(seed);
+  const main = jaggedPath(from, to, rng, 8, 0.12);
+  useStage((s) => s.at(at + dur * 0.12, (stage) => stage.add(lightningStrike({ at: to, seed, color, density: stage.density }))));
+  if (calm) return null;
+  // The branch forks from a point a third of the way along and dies out
+  // sideways.
+  const forkFrom = { x: from.x + (to.x - from.x) * 0.35, y: from.y + (to.y - from.y) * 0.35 };
+  const side = angleOf(from, to) + (rng() > 0.5 ? 1 : -1) * 0.9;
+  const forkTo = { x: forkFrom.x + Math.cos(side) * dist(from, to) * 0.3, y: forkFrom.y + Math.sin(side) * dist(from, to) * 0.3 };
+  const branch = jaggedPath(forkFrom, forkTo, rng, 4, 0.18);
+  const flicker = { opacity: [0, 1, 0.25, 1, 0.6, 0] };
+  const tr = { duration: sec(dur), delay: sec(at), times: [0, 0.12, 0.3, 0.45, 0.75, 1] };
+  const glow = `drop-shadow(0 0 5px ${color})`;
+  return (
+    <>
+      <div aria-hidden style={fixedBox(main.box, z)}>
+        <svg width={main.box.width} height={main.box.height} style={{ position: 'absolute', inset: 0, overflow: 'visible', filter: glow }}>
+          <motion.path d={main.d} fill="none" stroke={poster.ink} strokeWidth={6} strokeLinejoin="round" strokeLinecap="round" initial={{ opacity: 0 }} animate={flicker} transition={tr} />
+          <motion.path d={main.d} fill="none" stroke={color} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" initial={{ opacity: 0 }} animate={flicker} transition={tr} />
+          <motion.path d={main.d} fill="none" stroke="#ffffff" strokeWidth={1.1} strokeLinejoin="round" strokeLinecap="round" initial={{ opacity: 0 }} animate={flicker} transition={tr} />
+        </svg>
+      </div>
+      <div aria-hidden style={fixedBox(branch.box, z)}>
+        <svg width={branch.box.width} height={branch.box.height} style={{ position: 'absolute', inset: 0, overflow: 'visible', filter: glow }}>
+          <motion.path d={branch.d} fill="none" stroke={poster.ink} strokeWidth={3.4} strokeLinejoin="round" initial={{ opacity: 0 }} animate={flicker} transition={{ ...tr, delay: sec(at + 40) }} />
+          <motion.path d={branch.d} fill="none" stroke={color} strokeWidth={1.6} strokeLinejoin="round" initial={{ opacity: 0 }} animate={flicker} transition={{ ...tr, delay: sec(at + 40) }} />
+        </svg>
+      </div>
+    </>
+  );
 }
 
 /** Gunfire from `from` at `to`: per round a muzzle flash, smoke and a brass

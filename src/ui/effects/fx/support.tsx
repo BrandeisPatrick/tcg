@@ -22,7 +22,6 @@ import { useFxCalm } from './FxMotionContext';
 import { type Rect, center, clamp, seeded } from './geometry';
 import { EASE_OUT, Fixed, LightningArc, Numeral, Plate, Ring, Stamp, Wash, numeralSize, sec } from './primitives';
 import { SleepLetters, onInk } from './hits';
-import { BleedGash, DjinnMarkFlare } from './signature';
 import { useStage } from './stage/FxStage';
 import { castCharge, castRelease, embers, goldBurst, healRise, helix, puffs, ring, shieldSkid } from './stage/emitters';
 
@@ -394,8 +393,8 @@ export function StatusStamp({ rect, ev, at, hold, index = 0 }: { rect: Rect; ev:
       {/* Flourishes per status, behind the sticker. */}
       {discharge && (
         <>
-          <LightningArc from={{ x: rect.left + rect.width * 0.2, y: rect.top + rect.height * 0.55 }} fromZ={190} to={{ x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 }} at={at - 60} dur={280} seed={ev.seq} />
-          <LightningArc from={{ x: rect.left + rect.width * 0.85, y: rect.top + rect.height * 0.5 }} fromZ={170} to={{ x: rect.left + rect.width * 0.55, y: rect.top + rect.height * 0.45 }} at={at + 40} dur={280} seed={ev.seq + 1} />
+          <LightningArc from={{ x: rect.left + rect.width * 0.3, y: rect.top - 40 }} to={{ x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 }} at={at - 60} dur={280} seed={ev.seq} />
+          <LightningArc from={{ x: rect.left + rect.width * 0.8, y: rect.top - 30 }} to={{ x: rect.left + rect.width * 0.55, y: rect.top + rect.height * 0.45 }} at={at + 40} dur={280} seed={ev.seq + 1} />
           <Fixed rect={rect} clip z={80}><Wash color={FX_INK.lightning} peak={0.7} at={at - 40} dur={260} /></Fixed>
         </>
       )}
@@ -414,8 +413,6 @@ export function StatusStamp({ rect, ev, at, hold, index = 0 }: { rect: Rect; ev:
         {id === 'rabbit' && <RabbitPoof rect={rect} at={at} seed={ev.seq} />}
         {id === 'last_stand' && <ChargeRise rect={rect} at={at} hold={hold} seed={ev.seq} />}
       </Fixed>
-      {id === 'bleed' && <BleedGash rect={rect} at={at} hold={hold} seed={ev.seq} cuts={1} power={0.75} fresh />}
-      {id === 'djinns_mark' && <DjinnMarkFlare rect={rect} at={at} seed={ev.seq} stacks={ev.value} hold={hold * 0.85} />}
       <Fixed rect={rect} z={86}>
         {id === 'stun' && <StunStars rect={rect} at={at} hold={hold} />}
         {id === 'sleep' && <SleepLetters rect={rect} at={at} dur={hold} ink={TAG_INFO.naptime.ink} z={86} />}

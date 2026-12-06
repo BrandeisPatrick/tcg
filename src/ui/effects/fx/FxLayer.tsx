@@ -24,11 +24,7 @@ import { FxImpulseBus, FxImpulseContext, type FxImpulse, hitStrength } from './F
 import { type Pt, type Rect, angleOf, center, dist, restRect } from './geometry';
 import { AoeWave, Bolt, DrainStream, FxCardContext, LightningArc } from './primitives';
 import { HitImpact, VolleyShot } from './hits';
-import { OnFxLayer, useStage, useStageEngine } from './stage/FxStage';
-import { useFxCalm } from './FxMotionContext';
-import { lightOver } from './stage/camera';
-import { type Signature, signatureOf } from './signatures';
-import { SignatureCast } from './signature';
+import { useStageEngine } from './stage/FxStage';
 import {
   CastFlare, EquipGlint, HealGlow, ImmuneStamp, LevelUpBurst, ReviveRays, ShieldDeflect, StatusStamp,
   castInk, castLabel,
@@ -73,8 +69,7 @@ export function FxLayer({ batch, batchKey, slotRefs, action = null }: FxLayerPro
     const tiles = new Map<string, HTMLElement>();
     for (const [iid, el] of slotRefs) {
       if (!document.body.contains(el)) continue;
-      const rect = restRect(el);
-      rects.set(iid, stage ? stage.steady(rect) : rect);
+      rects.set(iid, restRect(el));
       tiles.set(iid, el);
     }
     const table = tableCenter(rects);
@@ -89,8 +84,7 @@ export function FxLayer({ batch, batchKey, slotRefs, action = null }: FxLayerPro
 
   useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
 
-  // On the FX layer, so every print moves with the table when the camera shakes.
-  return <OnFxLayer>{live.map((b) => <FxBatch key={b.key} live={b} />)}</OnFxLayer>;
+  return <>{live.map((b) => <FxBatch key={b.key} live={b} />)}</>;
 }
 
 /** A shot's ink by whose it is: yours gold, the rival's sapphire, the Mid-Boss's
@@ -116,16 +110,6 @@ export function tableCenter(rects: Map<string, Rect>): Pt | null {
     r = Math.max(r, q.left + q.width); b = Math.max(b, q.top + q.height);
   }
   return { x: (l + r) / 2, y: (t + b) / 2 };
-}
-
-/** How far a batch dims the scene: an ultimate takes the room, a skill or a
- *  spell most of it, a stray hit a little; a batch nobody is struck or cast
- *  in — a status settling, a heal, a level gained — none. */
-function dimFor(timeline: FxTimeline): number {
-  const cast = timeline.cast?.castKind;
-  if (cast === 'ult') return 0.62;
-  if (cast === 'skill' || cast === 'spell') return 0.5;
-  return timeline.items.some((i) => i.ev.kind === 'hit' && i.ev.amount > 0) ? 0.34 : 0;
 }
 
 /** How fast a shockwave's bob travels from card to card, px/s. */
@@ -168,47 +152,8 @@ function castTargets(cast: CastFx, timeline: FxTimeline, rects: Map<string, Rect
 function FxBatch({ live }: { live: LiveBatch }) {
   const { batch, timeline, rects, tiles, action } = live;
   const cast = timeline.cast;
-  const sig = signatureOf(cast);
   const statusIndex = new Map<string, number>();
   const hitIndex = new Map<string, number>();
-
-  // The scene: the board dims round the cards the batch concerns, and the
-  // camera takes each blow — it shakes and punches in, and at a heavy one the
-  // world hangs still for a few frames first.
-  const stage = useStageEngine();
-  const calm = useFxCalm();
-  useEffect(() => {
-    const dim = dimFor(timeline);
-    if (!stage || dim <= 0) return;
-    const lit = new Set<string>();
-    for (const it of timeline.items) {
-      const e = it.ev;
-      if ('iid' in e && e.iid) lit.add(e.iid);
-      if (e.kind === 'hit' && e.source) lit.add(e.source.iid);
-    }
-    const lights = [...lit].map((iid) => rects.get(iid)).filter((r): r is Rect => !!r).map(lightOver);
-    if (!lights.length) return;
-    // A card played from the hand is being shown mid-screen first: the light
-    // stays up on it, and comes down as the card gives way to what it does.
-    // (An ultimate's name plate is dropped over a room already going dark.)
-    const shown = timeline.cast && (timeline.cast.castKind === 'spell' || timeline.cast.castKind === 'equip');
-    const from = shown ? Math.max(0, FX_TIMING.cardLead - 140) : 0;
-    const t = setTimeout(() => stage.spot(lights, calm ? dim * 0.6 : dim, Math.max(300, timeline.total - from - 260)), from);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, timeline, rects]);
-  useStage((s) => {
-    for (const it of timeline.items) {
-      const ev = it.ev;
-      if (ev.kind !== 'hit' || ev.amount <= 0) continue;
-      const strength = hitStrength(ev.amount);
-      s.at(it.at, (st) => {
-        st.shake(ev.ko ? 0.75 : strength * 0.6);
-        if (strength >= 0.75) st.hold(ev.ko ? 60 : 40);
-      });
-      if (ev.ko) s.at(it.at + FX_TIMING.koBreak, (st) => { st.shake(1); st.hold(70); });
-    }
-  });
 
   // The tiles take their part at the beats: HeroSlot listens on the impulse
   // bus and moves the card (see FxImpulse).
@@ -228,8 +173,7 @@ function FxBatch({ live }: { live: LiveBatch }) {
         const heavy = ev.castKind === 'ult';
         emit(ev.iid, { kind: 'cast', strength: heavy ? 1 : 0.4, duration: (FX_TIMING.castCharge + 180) / 1000 }, it.at);
         const src = rects.get(ev.iid);
-        // (A signature brings its own: a black hole drags the cards instead.)
-        if (src && !sig && !isVolley(timeline) && castTargets(ev, timeline, rects).length > 1) {
+        if (src && !isVolley(timeline) && castTargets(ev, timeline, rects).length > 1) {
           timers.push(...quake(bus, rects, center(src), it.at + FX_TIMING.castCharge, heavy ? 1 : 0.7, ev.iid));
         }
       } else if (ev.kind === 'hit' && ev.amount > 0) {
@@ -296,7 +240,7 @@ function FxBatch({ live }: { live: LiveBatch }) {
     <>
       {/* Zero-size marker so QA harnesses can see a batch start (data-fx-batch). */}
       <span data-fx-batch={live.key} data-fx-total={timeline.total} aria-hidden style={{ position: 'fixed', left: 0, top: 0, width: 0, height: 0 }} />
-      {cast && <CastVisuals cast={cast} sig={sig} item={timeline.items.find((i) => i.ev === cast)!} batch={batch} timeline={timeline} rects={rects} action={action} />}
+      {cast && <CastVisuals cast={cast} item={timeline.items.find((i) => i.ev === cast)!} batch={batch} timeline={timeline} rects={rects} action={action} />}
 
       {[...channelGroups.values()].map((g) => {
         const src = g.source!;
@@ -305,7 +249,7 @@ function FxBatch({ live }: { live: LiveBatch }) {
         const lead = TAG_INFO.channel.lead;
         if (src.cardId === 'hero_seven') {
           return g.targets.map((p, i) => (
-            <LightningArc key={`${src.iid}-${i}`} from={{ x: p.x + (i % 2 ? 46 : -46), y: p.y + 24 }} fromZ={250} to={p} at={g.at - 180 + i * FX_TIMING.stagger} dur={320} seed={live.key + i} />
+            <LightningArc key={`${src.iid}-${i}`} from={{ x: p.x + (i % 2 ? 40 : -40), y: Math.max(0, p.y - 260) }} to={p} at={g.at - 180 + i * FX_TIMING.stagger} dur={320} seed={live.key + i} />
           ));
         }
         if (!srcRect) return null;
@@ -317,16 +261,15 @@ function FxBatch({ live }: { live: LiveBatch }) {
       {/* Each effect is printed on its own card, and rides that card's kicks. */}
       {timeline.items.map((it) => (
         <FxCardContext.Provider key={`fx-${it.ev.seq}`} value={'iid' in it.ev ? it.ev.iid ?? null : null}>
-          {renderItem(it, rects, tiles, batch, statusIndex, hitIndex, cast, sig)}
+          {renderItem(it, rects, tiles, batch, statusIndex, hitIndex, cast?.by)}
         </FxCardContext.Provider>
       ))}
     </>
   );
 }
 
-function renderItem(it: FxItem, rects: Map<string, Rect>, tiles: Map<string, HTMLElement>, batch: FxEvent[], statusIndex: Map<string, number>, hitIndex: Map<string, number>, cast: CastFx | null, sig: Signature | null) {
+function renderItem(it: FxItem, rects: Map<string, Rect>, tiles: Map<string, HTMLElement>, batch: FxEvent[], statusIndex: Map<string, number>, hitIndex: Map<string, number>, by?: PlayerID) {
   const ev = it.ev;
-  const by: PlayerID | undefined = cast?.by;
   const key = `fx-${ev.seq}`;
   switch (ev.kind) {
     case 'cast':
@@ -337,10 +280,7 @@ function renderItem(it: FxItem, rects: Map<string, Rect>, tiles: Map<string, HTM
       const sourceRect = ev.source ? rects.get(ev.source.iid) : undefined;
       const n = hitIndex.get(ev.iid) ?? 0;
       hitIndex.set(ev.iid, n + 1);
-      // The cast's own blow, where the cast is a signature move: its bomb lands here.
-      const own = !!cast && !!sig && ev.cast === cast.castKind && !ev.tag && ev.iid !== cast.iid;
-      const crowd = own ? batch.filter((e) => e.kind === 'hit' && e.cast === cast!.castKind && !e.tag && e.iid !== cast!.iid).length : 1;
-      return <HitImpact key={key} ev={ev} rect={rect} sourceRect={sourceRect} tile={tiles.get(ev.iid)} at={it.at} hold={it.hold} ownerInk={ownerInk(ev.source?.owner)} index={n} gunfire={!it.volley} signature={own ? sig : null} crowd={crowd} />;
+      return <HitImpact key={key} ev={ev} rect={rect} sourceRect={sourceRect} tile={tiles.get(ev.iid)} at={it.at} hold={it.hold} ownerInk={ownerInk(ev.source?.owner)} index={n} gunfire={!it.volley} />;
     }
     case 'swing': {
       // Only a volley's swings are ever in a timeline (see buildFxTimeline).
@@ -396,8 +336,8 @@ function renderItem(it: FxItem, rects: Map<string, Rect>, tiles: Map<string, HTM
 /** The cast's own visuals: the caster gathers power and flares, then a bolt
  *  arcs over the table to a single target, or a shockwave rolls out with a
  *  low bolt to each of several. Equipment just glints. */
-function CastVisuals({ cast, sig, item, batch, timeline, rects, action }: {
-  cast: CastFx; sig: Signature | null; item: FxItem; batch: FxEvent[]; timeline: FxTimeline; rects: Map<string, Rect>;
+function CastVisuals({ cast, item, batch, timeline, rects, action }: {
+  cast: CastFx; item: FxItem; batch: FxEvent[]; timeline: FxTimeline; rects: Map<string, Rect>;
   action: GameAction | null;
 }) {
   const casterRect = cast.iid ? rects.get(cast.iid) : undefined;
@@ -409,7 +349,7 @@ function CastVisuals({ cast, sig, item, batch, timeline, rects, action }: {
     ) : null;
   }
   const heavy = cast.castKind === 'ult';
-  const ink = sig ? sig.color : cast.castKind === 'spell' ? effectInk(batch, cast.iid) : castInk(cast.cardId);
+  const ink = cast.castKind === 'spell' ? effectInk(batch, cast.iid) : castInk(cast.cardId);
   // A hero's plate names the skill the move used, when the move says.
   const used = cast.castKind === 'skill' && action?.kind === 'skill' && action.cardId === cast.cardId ? action.abilityId : undefined;
   const label = castLabel(cast.cardId, used);
@@ -427,12 +367,10 @@ function CastVisuals({ cast, sig, item, batch, timeline, rects, action }: {
           <CastFlare rect={casterRect} ink={ink} label={label} at={item.at} hold={item.hold} seed={cast.seq} heavy={heavy} />
         </FxCardContext.Provider>
       )}
-      {/* A signature move sends out its own (a bomb, a black hole) in place of the bolt. */}
-      {sig && <SignatureCast sig={sig} cast={cast} at={item.at} timeline={timeline} rects={rects} />}
-      {!sig && from && targets.length === 1 && (
+      {from && targets.length === 1 && (
         <Bolt from={from} to={targets[0]} color={ink} at={boltAt} dur={boltDur} size={heavy ? 12 : 9} embers={heavy ? 130 : 90} />
       )}
-      {!sig && from && targets.length > 1 && (
+      {from && targets.length > 1 && (
         <AoeWave from={from} radius={Math.max(...targets.map((p) => dist(from, p))) + 60} color={ink} at={boltAt - 20} dur={boltDur} seed={cast.seq} spokes={targets} />
       )}
     </>
