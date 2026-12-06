@@ -25,6 +25,7 @@
  */
 import type { FxEvent, CastFx, ShieldFx, SwingFx } from '@/engine/types';
 import { FX_TIMING as T, tagLead } from './fxCatalog';
+import { AFTER_BLAST, signatureLead, signatureOf } from './signatures';
 
 /** The shape of the basic swing's own account: the `swing`, and the hit and
  *  Shield that swing met (filed cast 'attack'). */
@@ -138,9 +139,14 @@ export function buildFxTimeline(batch: FxEvent[]): FxTimeline {
   // card shown mid-screen (a spell or equipment from the hand). A skill's is
   // the flare itself, on the hero's own tile.
   const lead = !cast ? 0 : cast.castKind === 'ult' ? T.ultLead : cast.castKind === 'spell' || cast.castKind === 'equip' ? T.cardLead : 0;
-  // A cast pushes every effect on OTHER cards out to the bolt's arrival;
-  // effects the caster puts on itself land during the flare.
-  const baseFor = (iid: string) => (cast ? lead + (iid === casterIid ? T.selfLead : T.castLead) : 0);
+  // A cast pushes every effect on OTHER cards out to the bolt's arrival —
+  // later for a signature move, whose bomb or black hole takes longer to get
+  // there; effects the caster puts on itself land during the flare.
+  const sig = signatureOf(cast);
+  const castLead = T.castLead + signatureLead(sig);
+  // A bomb's thrower sees to itself once it has gone off.
+  const selfLead = sig?.kind === 'bomb' ? castLead + AFTER_BLAST : T.selfLead;
+  const baseFor = (iid: string) => (cast ? lead + (iid === casterIid ? selfLead : castLead) : 0);
 
   const targetIdx = new Map<string, number>();
   const idx = (iid: string) => {

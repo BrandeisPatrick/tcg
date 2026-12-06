@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { FxImpulseBus, LIFT_VAR, fromHere, hitStrength, kickFor, type FxImpulse } from '@/ui/effects/fx/FxImpulse';
+import { FxImpulseBus, LIFT_VAR, PULL_RELEASE, fromHere, hitStrength, kickFor, type FxImpulse } from '@/ui/effects/fx/FxImpulse';
 
 /** The recoil channel between the FX players and the hero tiles, and the
  *  pure kick shapes HeroSlot animates — a card on a table, shoved, rocked
@@ -43,7 +43,7 @@ describe('fx impulse bus', () => {
 });
 
 describe('kick shapes', () => {
-  const kinds: FxImpulse['kind'][] = ['hit', 'ko', 'heal', 'shield', 'fire', 'cast', 'wave', 'slam'];
+  const kinds: FxImpulse['kind'][] = ['hit', 'ko', 'heal', 'shield', 'fire', 'cast', 'wave', 'slam', 'pull'];
 
   it('every track starts and ends at rest, with matching lengths', () => {
     for (const kind of kinds) {
@@ -141,6 +141,49 @@ describe('kick shapes', () => {
     const far = kickFor({ kind: 'wave', angle: 0, strength: 0.3 }).keyframes;
     expect(Math.max(...near.scale)).toBeGreaterThan(Math.max(...far.scale));
     expect(Math.min(...kickFor({ kind: 'slam', strength: 1 }).keyframes.scale)).toBeLessThan(1);
+  });
+
+  it('a card dragged toward a black hole strains along the pull for as long as it is told, then drops back past rest', () => {
+    const toward = 0;   // the hole is to the card's right
+    const { keyframes: k, duration } = kickFor({ kind: 'pull', angle: toward, strength: 1, duration: 1.4 });
+    expect(duration).toBe(1.4);
+    expect(Math.max(...k.x)).toBeGreaterThan(18);
+    // Its deepest point is just before it is let go, and the let-go overshoots.
+    const deepest = k.x.indexOf(Math.max(...k.x));
+    expect(deepest).toBe(k.x.length - 3);
+    expect(k.x.at(-2)).toBeLessThan(0);
+    // Its near edge (the right one) comes up toward the hole the whole time.
+    for (const v of k.rotateY.slice(1, -2)) expect(v).toBeLessThan(0);
+  });
+
+  it('a card lifted toward a black hole rises off the table and turns, and is thrown down only in the last of its time', () => {
+    const { keyframes: k, times } = kickFor({ kind: 'pull', angle: Math.PI, strength: 1, duration: 1.2 });
+    // It rises: bigger, up the screen, its shadow falling away — highest as it is let go.
+    const top = k.scale.length - 3;
+    expect(Math.max(...k.scale)).toBe(k.scale[top]);
+    expect(k.scale[top]).toBeGreaterThan(1.1);
+    expect(k[LIFT_VAR][top]).toBe(1);
+    expect(k.y[top]).toBeLessThan(-10);
+    // It turns as it goes, the way the hole is (to its left, here)…
+    expect(Math.abs(k.rotate[top])).toBeGreaterThan(4);
+    // …and lands below rest, thrown down: over the release, not before it.
+    expect(k.scale.at(-2)).toBeLessThan(1);
+    expect(times![top]).toBeCloseTo(1 - PULL_RELEASE / 1.2, 2);
+    // The card right under it is dragged less, but rises all the same.
+    const under = kickFor({ kind: 'pull', angle: Math.PI, strength: 0.15, duration: 1.2 }).keyframes;
+    expect(Math.abs(Math.min(...under.x))).toBeLessThan(Math.abs(Math.min(...k.x)));
+    expect(Math.max(...under.scale)).toBe(Math.max(...k.scale));
+  });
+
+  it('a card wound into a web is pressed into the table and wrung round, without sliding off', () => {
+    const { keyframes: k, duration } = kickFor({ kind: 'pull', strength: 1, duration: 0.34 });
+    expect(duration).toBe(0.34);
+    expect(Math.min(...k.scale)).toBeLessThan(0.96);
+    expect(Math.max(...k.rotate)).toBeGreaterThan(5);
+    expect(Math.max(...k.x.map(Math.abs))).toBeLessThan(3);
+    expect(k[LIFT_VAR].every((v) => v === 0)).toBe(true);
+    expect(k.scale.at(-1)).toBe(1);
+    expect(k.rotate.at(-1)).toBe(0);
   });
 
   it('a kick can start from wherever the tile already is', () => {
