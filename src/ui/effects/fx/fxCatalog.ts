@@ -74,7 +74,7 @@ interface TagInfo {
 }
 
 export const TAG_INFO: Record<FxTag, TagInfo> = {
-  djinns_mark:   { label: "Djinn's Mark",  ink: '#e6a861', lead: 460 },
+  djinns_mark:   { label: "Djinn's Mark",  ink: '#e6a861', lead: 640 },
   bleed:         { label: 'Bleed',         ink: poster.red, lead: 0 },
   reverb:        { label: 'Echo',          ink: palette.spirit, lead: 280 },
   naptime:       { label: 'Wakes',         ink: '#a0e6ff', lead: 360 },
@@ -86,6 +86,7 @@ export const TAG_INFO: Record<FxTag, TagInfo> = {
   ricochet:      { label: 'Ricochet',      ink: poster.gold, lead: 260 },
   tesla:         { label: 'Tesla',         ink: '#9bb0ff', lead: 220 },
   burst:         { label: 'Mystic Burst',  ink: palette.spirit, lead: 0 },
+  spirit_burn:   { label: 'Spirit Burn',   ink: '#f0479e', lead: 280 },
   channel:       { label: 'Channel',       ink: palette.spirit, lead: 420 },
   regen:         { label: 'Regen',         ink: poster.green, lead: 0 },
   combo:         { label: 'Combo',         ink: '#e0a96d', lead: 0 },
@@ -131,5 +132,11 @@ export const FX_INK = {
   pure: palette.pure,
   ko: palette.danger,
   lightning: '#e6ecff',
-  smoke: 'rgba(120, 112, 100, 0.55)',
+  /** A bolt of lightning's body, under its white core: it has to read on the cream sheet. */
+  bolt: '#7fa6ff',
+  /** Metal struck by a round: the orange of its sparks and of a hole's hot rim. */
+  hot: '#ff9a3c',
+  smoke: 'rgba(150, 142, 128, 0.42)',
+  /** Gun smoke: thin and pale, so it never reads as a smudge on the sheet. */
+  haze: 'rgba(168, 160, 146, 0.3)',
 } as const;
